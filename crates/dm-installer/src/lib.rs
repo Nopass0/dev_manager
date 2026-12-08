@@ -29,6 +29,7 @@
 //!
 //! Все операции с PATH идемпотентны: повторный запуск не дублирует записи.
 
+pub mod release_plan;
 pub mod scripts;
 
 use dm_core::error::{DmError, DmResult};
