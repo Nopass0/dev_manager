@@ -8,6 +8,8 @@ let marker = null;
 let busy = false;
 let dragPoint = null;
 let scrollFrame = 0;
+let touchDrag = null;
+const TOUCH_START_DISTANCE = 8;
 
 function clearMarker() {
   if (marker) marker.classList.remove('drop-before', 'drop-end');
@@ -49,14 +51,21 @@ function render(focusId) {
       const remove = cardAction('✕', 'Удалить карточку', () => mutate('/api/delete/' + encodeURIComponent(task.id)));
       remove.className = 'del';
       actions.append(remove);
-      card.append(title, actions);
+      const handle = document.createElement('span');
+      handle.className = 'drag-handle';
+      handle.textContent = '⠿';
+      handle.title = 'Перетащить карточку';
+      handle.setAttribute('aria-hidden', 'true');
+      bindTouchHandle(handle, card);
+      card.append(title, handle, actions);
       list.append(card);
 
       card.addEventListener('pointerdown', event => {
-        card.draggable = !(event.target instanceof Element && event.target.closest('button'));
+        card.draggable = event.pointerType !== 'touch'
+          && !(event.target instanceof Element && event.target.closest('button'));
       });
       card.addEventListener('dragstart', event => {
-        if (busy || !event.dataTransfer) return event.preventDefault();
+        if (busy || touchDrag || !event.dataTransfer) return event.preventDefault();
         dragged = card;
         card.classList.add('dragging');
         event.dataTransfer.effectAllowed = 'move';
@@ -72,6 +81,74 @@ function render(focusId) {
     });
   }
 }
+
+function touchColumn(x, y) {
+  return document.elementFromPoint(x, y)?.closest('.column');
+}
+
+function dragAnchor(column, y) {
+  return marker && column.contains(marker)
+    ? (marker === column ? undefined : marker)
+    : targetIn(column, y);
+}
+
+function finishTouchDrag() {
+  const gesture = touchDrag;
+  if (!gesture) return;
+  touchDrag = null;
+  gesture.card.classList.remove('dragging');
+  if (dragged === gesture.card) dragged = null;
+  stopDragScroll();
+  clearMarker();
+  if (gesture.handle.hasPointerCapture(gesture.pointerId)) {
+    gesture.handle.releasePointerCapture(gesture.pointerId);
+  }
+}
+
+function bindTouchHandle(handle, card) {
+  handle.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch' || !event.isPrimary || busy || dragged || touchDrag) return;
+    handle.setPointerCapture(event.pointerId);
+    touchDrag = {handle, card, pointerId: event.pointerId, x: event.clientX, y: event.clientY};
+  });
+  handle.addEventListener('pointermove', event => {
+    const gesture = touchDrag;
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    if (busy) return finishTouchDrag();
+    const {clientX: x, clientY: y} = event;
+    if (!dragged) {
+      if (Math.hypot(x - gesture.x, y - gesture.y) < TOUCH_START_DISTANCE) return;
+      dragged = card;
+      card.classList.add('dragging');
+    }
+    const column = touchColumn(x, y);
+    if (!column) {
+      stopDragScroll();
+      return clearMarker();
+    }
+    showMarker(column, y);
+    dragPoint = {x, y};
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(dragScroll);
+  });
+  handle.addEventListener('pointerup', event => {
+    if (event.pointerId !== touchDrag?.pointerId) return;
+    const column = dragged && !busy ? touchColumn(event.clientX, event.clientY) : null;
+    const before = column && dragAnchor(column, event.clientY);
+    finishTouchDrag();
+    if (column) move(card.dataset.id, column.dataset.status, before?.dataset.id);
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    handle.addEventListener(type, event => {
+      if (event.pointerId === touchDrag?.pointerId) finishTouchDrag();
+    });
+  }
+}
+
+document.addEventListener('pointerdown', event => {
+  if (event.pointerType === 'touch' && touchDrag && event.pointerId !== touchDrag.pointerId) {
+    finishTouchDrag();
+  }
+}, {capture: true});
 
 function targetIn(column, y) {
   return [...column.querySelectorAll('.card')].find(card => {
@@ -95,7 +172,7 @@ function stopDragScroll() {
   scrollFrame = 0;
 }
 
-// Scroll the document only while a native drag is over a column edge.
+// Scroll the document only while a drag is over a column edge.
 // After each scroll, recompute the insertion marker at the same pointer.
 function dragScroll() {
   scrollFrame = 0;
@@ -128,9 +205,7 @@ for (const column of columns) {
     const id = dragged.dataset.id;
     // Commit the insertion position the user actually saw. Browser
     // dragover and drop can straddle the last auto-scrolled frame.
-    const before = marker && column.contains(marker)
-      ? (marker === column ? undefined : marker)
-      : targetIn(column, event.clientY);
+    const before = dragAnchor(column, event.clientY);
     stopDragScroll();
     clearMarker();
     move(id, column.dataset.status, before?.dataset.id);
@@ -143,7 +218,13 @@ document.addEventListener('dragover', event => {
     clearMarker();
   }
 });
-window.addEventListener('blur', stopDragScroll);
+window.addEventListener('blur', () => {
+  finishTouchDrag();
+  stopDragScroll();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) finishTouchDrag();
+});
 
 async function load(focusId) {
   const response = await fetch('/api/tasks');

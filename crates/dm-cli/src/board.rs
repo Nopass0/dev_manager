@@ -330,7 +330,7 @@ h1 {{ color:#f97316; margin-bottom:4px; }}
 .col-todo h2 {{ color:#38bdf8; }}
 .col-doing h2 {{ color:#f59e0b; }}
 .col-done h2 {{ color:#22c55e; }}
-.card {{ background:#0f172a; border-radius:8px; padding:12px; margin-bottom:8px; border-left:3px solid #334155; cursor:grab; }}
+.card {{ background:#0f172a; border-radius:8px; padding:12px; margin-bottom:8px; position:relative; border-left:3px solid #334155; cursor:grab; }}
 .card:hover {{ border-left-color:#f97316; }}
 .card.dragging {{ opacity:.4; }}
 .card.drop-before {{ outline:2px solid #38bdf8; outline-offset:2px; }}
@@ -338,6 +338,13 @@ h1 {{ color:#f97316; margin-bottom:4px; }}
 #message {{ min-height:1.5rem; margin-bottom:8px; color:#fbbf24; }}
 @media(max-width:650px) {{ .board {{ grid-template-columns:1fr; }} .column {{ min-height:10rem; }} }}
 .card .title {{ font-size:14px; font-weight:500; margin-bottom:8px; }}
+.card .drag-handle {{ display:none; }}
+@media (any-pointer:coarse) {{
+  .card .title {{ padding-right:44px; min-height:36px; }}
+  .card .drag-handle {{ display:grid; place-items:center; position:absolute; top:3px; right:5px;
+    width:44px; height:44px; border-radius:8px; background:#1e293b; color:#e2e8f0;
+    font-size:22px; touch-action:none; user-select:none; }}
+}}
 .card .actions {{ display:flex; gap:4px; flex-wrap:wrap; }}
 .card button {{ font-size:11px; padding:3px 8px; border-radius:4px; border:1px solid #334155; background:#1e293b; color:#94a3b8; cursor:pointer; }}
 .card button:hover {{ background:#334155; color:#fff; }}

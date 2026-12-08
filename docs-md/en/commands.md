@@ -28,7 +28,7 @@ A table of services and their status (`pending/starting/running/stopped/crashed/
 
 ### Card order
 
-On desktop, drag a card before another card or to the end of a column. The insertion marker previews the target. Use the arrow buttons or destination buttons without dragging. The board shows the new order only after a successful save and keeps the old list on failure. Touch drag-and-drop and editing from multiple server processes are not supported yet.
+On desktop, drag a card before another card or to the end of a column. The insertion marker previews the target. Use the arrow buttons or destination buttons without dragging. The board shows the new order only after a successful save and keeps the old list on failure. On a touchscreen, drag by the ⠿ handle: swiping on the card body scrolls the page. Cancelling a gesture does not change the board. Editing from multiple server processes is not supported yet.
 
 ![Board after moving cards and reloading](../../assets/kanban-ordered-move.png)
 
@@ -36,7 +36,9 @@ Long boards scroll vertically while dragging near the viewport edge. The highlig
 
 ![Board after dragging through a long column](../../assets/kanban-edge-scroll.png)
 
-Browser check: run `dm board --port 19117` in a new empty temporary directory. With Playwright and Chromium installed, run `node scripts/test-kanban-browser.cjs` from the repository. The check creates its own fixture cards and refuses to run on a nonempty board.
+![Mobile board after reordering by the touch handle](../../assets/kanban-touch-reordered.webp)
+
+Browser check: run `dm board 19117` in a new empty temporary directory. With Playwright and Chromium installed, run `node scripts/test-kanban-browser.cjs` from the repository. Run `node scripts/test-kanban-touch.cjs` against a separate empty board for real touch events. Both checks create their own cards and refuse to run against a nonempty board.
 
 ## `dm logs [svc]`
 
@@ -59,6 +61,10 @@ Pushes every repository to its `origin`. Each to its own remote.
 ## `dm test [svc]`
 Runs tests. Uses `tests.cmd` from the config; if unset — the per-language
 default (`cargo test`, `npm test`, `go test ./...`, `bun test`, `pytest`).
+
+A failed test or a launch error returns a nonzero exit status after the summary.
+When testing all services, the remaining tests still run. Services with no
+configured or default test command are skipped and not counted as passed.
 
 ## `dm lint [svc]`
 Code analysis: DRY, KISS, duplicate and unused-code detection. Enabled checks
