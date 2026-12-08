@@ -186,3 +186,5 @@ subsystems, 52 unit tests (`cargo test --workspace`).
 ## License
 
 [MIT](./LICENSE)
+
+**Local Kanban:** Choose the exact destination and position with your keyboard or by dragging. [`dm board`](docs-md/en/commands.md#dm-board).

@@ -10,6 +10,11 @@ let dragPoint = null;
 let scrollFrame = 0;
 let touchDrag = null;
 const TOUCH_START_DISTANCE = 8;
+const openMoveDialog = bindMoveDialog({
+  getTasks: () => tasks,
+  move: (id, where, before) => move(id, where, before),
+  report: () => message.textContent,
+});
 
 function clearMarker() {
   if (marker) marker.classList.remove('drop-before', 'drop-end');
@@ -48,6 +53,8 @@ function render(focusId) {
       for (const [destination, label] of [['todo', 'Todo'], ['doing', 'Doing'], ['done', 'Done']]) {
         if (destination !== status) actions.append(cardAction(label, 'Переместить в ' + label, () => move(task.id, destination)));
       }
+      actions.append(cardAction('Переместить…', 'Переместить в выбранную позицию',
+        event => { if (!busy && !dragged && !touchDrag) openMoveDialog(task, event.currentTarget); }));
       const remove = cardAction('✕', 'Удалить карточку', () => mutate('/api/delete/' + encodeURIComponent(task.id)));
       remove.className = 'del';
       actions.append(remove);

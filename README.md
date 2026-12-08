@@ -189,7 +189,7 @@ Full docs: [Lua Scripting Guide](./docs-md/lua-scripting.md)
   each service.
 - 🔍 **Code analysis** — DRY/KISS/duplicates/unused + `dm grep/replace/refs/secrets`,
   `dm gen diagram` (Mermaid from import graph), `dm todo` (TODO/FIXME registry).
-- 📋 **Kanban board** — `dm board` launches a local kanban board on port 11001
+- 📋 **Kanban board** — `dm board` launches a local board on port 11001. [Move cards by mouse, touch or keyboard](docs-md/en/commands.md#dm-board).
   with drag-and-drop tasks stored in a hashed `.dm/board.json`.
 - 🔔 **Notifications** — webhook (Slack/Telegram/Discord) + desktop **toast**
   (auto-dismiss, not modal message boxes) on crashes/tests/limit breaches.

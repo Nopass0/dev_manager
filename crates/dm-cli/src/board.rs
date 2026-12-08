@@ -349,6 +349,20 @@ h1 {{ color:#f97316; margin-bottom:4px; }}
 .card button {{ font-size:11px; padding:3px 8px; border-radius:4px; border:1px solid #334155; background:#1e293b; color:#94a3b8; cursor:pointer; }}
 .card button:hover {{ background:#334155; color:#fff; }}
 .card button.del {{ color:#ef4444; }}
+#move-dialog {{ margin:auto; width:min(420px,calc(100% - 32px)); max-height:calc(100% - 32px);
+  overflow:auto; color:#e2e8f0; background:#1e293b; padding:22px;
+  border:1px solid #64748b; border-radius:14px; color-scheme:dark; }}
+#move-dialog::backdrop {{ background:#0f172acc; }}
+#move-dialog h2 {{ font-size:20px; }}
+#move-subject {{ margin:6px 0 16px; color:#cbd5e1; overflow-wrap:anywhere; }}
+#move-dialog label {{ display:block; margin-top:12px; }}
+#move-dialog select, #move-dialog button {{ min-height:44px; padding:6px 10px; border-radius:6px;
+  font:inherit; background:#0f172a; color:#e2e8f0; border:1px solid #64748b; }}
+#move-dialog select {{ display:block; width:100%; max-width:100%; margin-top:4px; }}
+#move-dialog select:focus-visible, #move-dialog button:focus-visible {{ outline:2px solid #38bdf8; outline-offset:2px; }}
+#move-dialog button:disabled {{ opacity:.65; }}
+#move-dialog .move-actions {{ display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; }}
+#move-error {{ min-height:1.5rem; color:#fbbf24; margin:10px 0; overflow-wrap:anywhere; }}
 </style></head><body>
 <h1>📋 Dev Manager Kanban</h1>
 <div class="sub">Локальная доска задач проекта · данные в <code>.dm/board.json</code></div>
@@ -362,8 +376,25 @@ h1 {{ color:#f97316; margin-bottom:4px; }}
   <div class="column col-doing" data-status="doing"><h2>◐ In Progress</h2><div id="doing"></div></div>
   <div class="column col-done" data-status="done"><h2>✓ Done</h2><div id="done"></div></div>
 </div>
-<script>{client}</script>
+<dialog id="move-dialog" aria-labelledby="move-title" aria-describedby="move-subject">
+  <form>
+    <h2 id="move-title">Переместить карточку</h2>
+    <p id="move-subject"></p>
+    <label>Колонка
+      <select id="move-column"><option value="todo">Todo</option><option value="doing">Doing</option><option value="done">Done</option></select>
+    </label>
+    <label>Позиция <select id="move-before"></select></label>
+    <p id="move-error" role="status"></p>
+    <div class="move-actions">
+      <button id="move-cancel" type="button">Отмена</button>
+      <button id="move-submit" type="submit" disabled>Переместить</button>
+    </div>
+  </form>
+</dialog>
+<script>{move_dialog}
+{client}</script>
 </body></html>"#,
+        move_dialog = include_str!("board/move_dialog.js"),
         client = include_str!("board/client.js")
     )
 }

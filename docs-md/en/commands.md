@@ -38,7 +38,11 @@ Long boards scroll vertically while dragging near the viewport edge. The highlig
 
 ![Mobile board after reordering by the touch handle](../../assets/kanban-touch-reordered.webp)
 
-Browser check: run `dm board 19117` in a new empty temporary directory. With Playwright and Chromium installed, run `node scripts/test-kanban-browser.cjs` from the repository. Run `node scripts/test-kanban-touch.cjs` against a separate empty board for real touch events. Both checks create their own cards and refuse to run against a nonempty board.
+Use “Move…” to select a destination and exact insertion point with the keyboard. Escape cancels an unsaved choice and returns focus to the trigger. On success, focus returns to the card in its new position. A failed save leaves the list unchanged and keeps the selected destination and error visible.
+
+![Kanban dialog showing the destination and insertion point](../../assets/kanban-move-dialog.webp)
+
+Browser check: run `dm board 19117` in a new empty temporary directory. With Playwright and Chromium installed, run `node scripts/test-kanban-browser.cjs` from the repository. Run `node scripts/test-kanban-touch.cjs` against a separate empty board for real touch events. For the keyboard dialog, start `dm board 19119` in another empty directory and run `node scripts/test-kanban-move-dialog.cjs`. All three checks create their own cards and refuse a nonempty board.
 
 ## `dm logs [svc]`
 

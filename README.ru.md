@@ -431,3 +431,4 @@ Dev Manager работает на **Windows и Linux/macOS наравне**. В�
 [Pull Requests](https://github.com/Nopass0/dev_manager/pulls).
 </details>
 
+**Локальная Kanban-доска:** Карточку можно поставить в точное место мышью, касанием или с клавиатуры. [`dm board`](docs-md/ru/commands.md#dm-board).
