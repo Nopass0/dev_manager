@@ -25,6 +25,8 @@ arrives in the next iteration).
 A table of services and their status (`pending/starting/running/stopped/crashed/exited`).
 
 ## `dm logs [svc]`
+
+`OUT` is child stdout, `STDERR` is the child diagnostic stream, and `ERR` is a Dev Manager error. A stderr line alone does not imply a failed process; check its exit status.
 Service logs. Stream live from an active `dm start`.
 
 ## `dm commit [target] [message]`

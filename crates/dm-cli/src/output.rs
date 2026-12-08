@@ -51,18 +51,13 @@ pub fn print_log_line(line: &LogLine) {
     let prefix_style = match line.level {
         LogLevel::Error => error_style(),
         LogLevel::System => info_style(),
-        LogLevel::Info => Style::new(),
+        LogLevel::Info | LogLevel::Stderr => Style::new(),
     };
     let prefix = format!("[{}]", line.service);
-    let level_tag = match line.level {
-        LogLevel::Error => "ERR",
-        LogLevel::System => "SYS",
-        LogLevel::Info => "OUT",
-    };
     anstream::println!(
         "{} {} {}",
         paint(&prefix, prefix_style),
-        paint(level_tag, dim_style()),
+        paint(line.level.label(), dim_style()),
         line.text,
     );
 }
