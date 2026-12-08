@@ -70,6 +70,9 @@ pub enum McpAction {
         /// Source file relative to the workspace; may be repeated.
         #[arg(long = "source")]
         sources: Vec<std::path::PathBuf>,
+        /// Allow code.read to disclose excerpts from the explicitly selected files.
+        #[arg(long)]
+        allow_source_read: bool,
     },
 }
 
@@ -216,11 +219,21 @@ pub enum Command {
 /// Возвращает `DmResult`, который `main` превратит в код выхода.
 pub async fn run(cli: Cli) -> DmResult<()> {
     if let Command::Mcp {
-        action: McpAction::Serve { workspace, sources },
+        action:
+            McpAction::Serve {
+                workspace,
+                sources,
+                allow_source_read,
+            },
     } = &cli.command
     {
         let project = dm_mcp::ProjectSnapshot::open(workspace, sources)?;
-        dm_mcp::serve(&project, std::io::stdin().lock(), std::io::stdout().lock())?;
+        dm_mcp::serve_with_source_read(
+            &project,
+            std::io::stdin().lock(),
+            std::io::stdout().lock(),
+            *allow_source_read,
+        )?;
         return Ok(());
     }
     // Инициализируем язык интерфейса (--lang / DM_LANG / системный).

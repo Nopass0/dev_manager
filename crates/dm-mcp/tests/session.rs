@@ -1,4 +1,4 @@
-use dm_mcp::{ProjectSnapshot, serve};
+use dm_mcp::{ProjectSnapshot, serve, serve_with_source_read};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Cursor, ErrorKind};
@@ -179,4 +179,69 @@ fn skips_symlinks_hardlinks_and_symlinked_directories() {
             "{path}"
         );
     }
+}
+
+#[test]
+fn excerpt_is_opt_in_and_cannot_read_after_snapshot_or_escape_it() {
+    let temp = Temp::new();
+    fs::create_dir(temp.0.join("with space")).unwrap();
+    let file = temp.0.join("with space/α.rs");
+    fs::write(
+        &file,
+        format!("я needle\r\n\t🧪\r\n{}\n\u{001b}[0m", "a".repeat(2049)),
+    )
+    .unwrap();
+    fs::write(temp.0.join("unselected.rs"), "unselected").unwrap();
+    let snapshot = ProjectSnapshot::open(&temp.0, &["with space/α.rs".into()]).unwrap();
+    fs::remove_file(file).unwrap();
+    let read = |id, value| {
+        request(
+            id,
+            "tools/call",
+            json!({"name":"code.read","arguments":value}),
+        )
+    };
+    let messages = [
+        begin(),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        request(1, "tools/list", json!({})),
+        read(2, json!({"path":"with space/α.rs","start":1,"count":2})),
+        read(3, json!({"path":"with space/α.rs","start":3,"count":1})),
+        read(4, json!({"path":"with space/α.rs","start":4,"count":1})),
+        read(5, json!({"path":"with space/α.rs","start":1,"count":33})),
+        read(6, json!({"path":"with space/α.rs","start":1,"count":8})),
+        read(7, json!({"path":"../unselected.rs","start":1,"count":1})),
+        read(8, json!({"path":"unselected.rs","start":1,"count":1})),
+        read(9, json!({"path":"with space/α.rs","start":0,"count":1})),
+    ];
+    let unprivileged = drive(&snapshot, &messages);
+    assert_eq!(
+        unprivileged[1]["result"]["tools"].as_array().unwrap().len(),
+        2
+    );
+    assert_eq!(unprivileged[2]["error"]["code"], -32602);
+    let input = messages
+        .iter()
+        .map(|msg| msg.to_string() + "\n")
+        .collect::<String>();
+    let mut out = Vec::new();
+    serve_with_source_read(&snapshot, Cursor::new(input.as_bytes()), &mut out, true).unwrap();
+    let replies: Vec<Value> = String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(replies[1]["result"]["tools"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        replies[2]["result"]["structuredContent"],
+        json!({
+            "path":"with space/α.rs",
+            "lines":[{"number":1,"text":"я needle"},{"number":2,"text":"\t🧪"}]
+        })
+    );
+    assert!(
+        replies[3..]
+            .iter()
+            .all(|reply| reply["result"]["isError"] == true)
+    );
 }

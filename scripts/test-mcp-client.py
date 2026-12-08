@@ -55,6 +55,33 @@ async def check(binary: Path) -> None:
                 }
                 invalid = await session.call_tool("code.search", {"query": "", "limit": 0})
                 assert invalid.isError
+        opted_in = StdioServerParameters(
+            command=str(binary),
+            args=[*process.args, "--allow-source-read"],
+            env=env,
+        )
+        async with stdio_client(opted_in) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                assert {tool.name for tool in (await session.list_tools()).tools} == {
+                    "project.info", "code.search", "code.read",
+                }
+                source.write_text("edited after startup", encoding="utf-8")
+                result = await session.call_tool(
+                    "code.read", {"path": "src/fixture.rs", "start": 1, "count": 2}
+                )
+                assert result.structuredContent == {
+                    "path": "src/fixture.rs",
+                    "lines": [{"number": 1, "text": "я needle"},
+                              {"number": 2, "text": "needle needle"}],
+                }
+                for path in ("../src/fixture.rs", ".env", "unselected.rs", r"src\fixture.rs"):
+                    denied = await session.call_tool(
+                        "code.read", {"path": path, "start": 1, "count": 1}
+                    )
+                    assert denied.isError
+                assert source.read_text(encoding="utf-8") == "edited after startup"
+                source.write_bytes(expected)
         assert source.read_bytes() == expected
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
 

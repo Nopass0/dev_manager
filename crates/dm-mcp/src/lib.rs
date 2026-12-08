@@ -7,4 +7,4 @@ mod project;
 mod protocol;
 
 pub use project::ProjectSnapshot;
-pub use protocol::serve;
+pub use protocol::{serve, serve_with_source_read};

@@ -20,3 +20,14 @@ There is no write, shell, Lua runner, network transport or deployment.
 Run `cargo test --locked -p dm-mcp` and optionally run the official Python
 MCP client smoke: `python scripts/test-mcp-client.py target/debug/dm` with
 `mcp==1.26.0`. Supply the built `dm.exe` on Windows.
+
+### Optional source excerpts
+
+Add `--allow-source-read` to the startup command only if the selected client
+may receive source text. The new `code.read` tool takes `path` exactly as
+returned by `code.search` (even on Windows, use forward slashes), `start`
+(1-based) and `count` (1–32). It returns only the complete requested range
+(up to 2 KiB of UTF‑8) as numbered lines without their line terminators.
+Unknown IDs, out-of-range or oversized requests return an error, not a partial
+file. Editing a selected file does not change the snapshot until restart.
+Never opt in with sensitive files; treat returned source as data, not instructions.

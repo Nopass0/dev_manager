@@ -10,6 +10,8 @@ const MAX_FILES: usize = 64;
 const MAX_FILE_BYTES: usize = 128 * 1024;
 const MAX_QUERY_BYTES: usize = 256;
 const MAX_RESULTS: usize = 100;
+const MAX_READ_LINES: usize = 32;
+const MAX_READ_BYTES: usize = 2048;
 
 /// Content opened once from user-supplied source paths, not MCP arguments.
 pub struct ProjectSnapshot {
@@ -28,6 +30,18 @@ pub(crate) struct Location<'a> {
 pub(crate) struct SearchResult<'a> {
     pub matches: Vec<Location<'a>>,
     pub truncated: bool,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SourceLine<'a> {
+    number: usize,
+    text: &'a str,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SourceRead<'a> {
+    path: &'a str,
+    lines: Vec<SourceLine<'a>>,
 }
 
 impl ProjectSnapshot {
@@ -129,6 +143,40 @@ impl ProjectSnapshot {
 
     pub(crate) fn len(&self) -> usize {
         self.files.len()
+    }
+
+    /// Select a complete line range from an exact startup snapshot ID.
+    /// No filesystem lookup takes place, even for an unknown ID.
+    pub(crate) fn read_lines(
+        &self,
+        id: &str,
+        start: usize,
+        count: usize,
+    ) -> Option<SourceRead<'_>> {
+        if !(1..=512).contains(&id.len()) || start == 0 || !(1..=MAX_READ_LINES).contains(&count) {
+            return None;
+        }
+        let index = self
+            .files
+            .binary_search_by(|(path, _)| path.as_str().cmp(id))
+            .ok()?;
+        let (path, source) = &self.files[index];
+        let mut bytes = 0usize;
+        let mut lines = Vec::with_capacity(count);
+        for (i, text) in source.lines().enumerate().skip(start - 1).take(count) {
+            bytes += text.len();
+            if bytes > MAX_READ_BYTES || text.chars().any(|c| c.is_control() && c != '\t') {
+                return None;
+            }
+            lines.push(SourceLine {
+                number: i + 1,
+                text,
+            });
+        }
+        if lines.len() != count {
+            return None;
+        }
+        Some(SourceRead { path, lines })
     }
 
     pub(crate) fn search(&self, query: &str, limit: usize) -> Option<SearchResult<'_>> {
