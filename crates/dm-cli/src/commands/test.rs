@@ -33,7 +33,6 @@ pub async fn run(args: TargetArgs) -> DmResult<()> {
     let mut failed = 0usize;
     let mut total = 0usize;
     for (name, svc) in targets {
-        total += 1;
         let cmd = match svc.tests.cmd.as_deref() {
             Some(c) => c.to_string(),
             None => match default_test_cmd(svc.language) {
@@ -44,6 +43,7 @@ pub async fn run(args: TargetArgs) -> DmResult<()> {
                 }
             },
         };
+        total += 1;
         // Каталог запуска: корень + путь сервиса (разрешаем относительно корня).
         let cwd = shell::resolve_dir(&root, &svc.path);
         print_system(&i18n(
@@ -79,6 +79,11 @@ pub async fn run(args: TargetArgs) -> DmResult<()> {
             ),
             warn_style(),
         );
+    }
+    if failed != 0 {
+        return Err(dm_core::DmError::Process(format!(
+            "тесты не прошли для {failed} сервисов"
+        )));
     }
     Ok(())
 }

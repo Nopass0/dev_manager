@@ -46,6 +46,10 @@ Pushes every repository to its `origin`. Each to its own remote.
 Runs tests. Uses `tests.cmd` from the config; if unset — the per-language
 default (`cargo test`, `npm test`, `go test ./...`, `bun test`, `pytest`).
 
+A failed test or a launch error returns a nonzero exit status after the summary.
+When testing all services, the remaining tests still run. Services with no
+configured or default test command are skipped and not counted as passed.
+
 ## `dm lint [svc]`
 Code analysis: DRY, KISS, duplicate and unused-code detection. Enabled checks
 come from the `linter:` section of `dm.yaml`. See [code-analysis.md](./code-analysis.md).
