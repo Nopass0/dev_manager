@@ -20,3 +20,10 @@ including whitespace, invalidates the signature.
 
 A successful result describes the expected archive length and SHA-256. It
 does not verify, download, extract, run or install the archive.
+
+The separate offline archive check can read the staging stream and compare
+its exact signed byte length and SHA-256. It uses a fixed 16 KiB buffer and
+reads at most one byte beyond the signed size to verify EOF. Truncated,
+extended, modified and unreadable files are rejected. It does not parse
+archives or install anything. A future installer must protect the same
+staged file from changes or substitution after this check.

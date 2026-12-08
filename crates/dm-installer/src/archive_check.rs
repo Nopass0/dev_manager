@@ -1,0 +1,70 @@
+//! Bounded offline verification of an archive against a signed description.
+
+use std::io::{self, Read};
+
+use ring::digest::{Context, SHA256};
+use thiserror::Error;
+
+use crate::signed_manifest::VerifiedArchive;
+
+const BLOCK: usize = 16 * 1024;
+
+/// Why the archive cannot be accepted as the byte stream described by the manifest.
+#[derive(Debug, Error)]
+pub enum ArchiveError {
+    #[error("release archive is shorter than the signed size")]
+    ShortArchive,
+    #[error("release archive has data after the signed size")]
+    TrailingData,
+    #[error("release archive SHA-256 does not match the signed digest")]
+    DigestMismatch,
+    #[error("could not read the release archive")]
+    Read(#[source] io::Error),
+}
+
+/// Compare a reader at byte zero with the signed archive size and SHA-256.
+///
+/// Reads at most the signed length (at most 128 MiB) plus one byte. It uses
+/// a fixed buffer, requires EOF, and does not seek, decompress or write.
+/// `Ok(())` describes only the stream just read. A future installer must
+/// protect the same staged file from modification or substitution before use.
+///
+/// # Errors
+///
+/// Returns a distinct error for premature EOF, extra data, a wrong digest
+/// or a read failure. Interrupted reads are retried.
+pub fn verify_archive_bytes(
+    description: &VerifiedArchive,
+    reader: &mut impl Read,
+) -> Result<(), ArchiveError> {
+    let mut context = Context::new(&SHA256);
+    let mut buffer = [0; BLOCK];
+    let mut remaining = description.size();
+    while remaining != 0 {
+        let block_size = remaining.min(BLOCK as u64) as usize;
+        let block = &mut buffer[..block_size];
+        reader.read_exact(block).map_err(|error| {
+            if error.kind() == io::ErrorKind::UnexpectedEof {
+                ArchiveError::ShortArchive
+            } else {
+                ArchiveError::Read(error)
+            }
+        })?;
+        context.update(block);
+        remaining -= block_size as u64;
+    }
+
+    loop {
+        match reader.read(&mut buffer[..1]) {
+            Ok(0) => break,
+            Ok(_) => return Err(ArchiveError::TrailingData),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(ArchiveError::Read(error)),
+        }
+    }
+
+    if context.finish().as_ref() != description.sha256() {
+        return Err(ArchiveError::DigestMismatch);
+    }
+    Ok(())
+}

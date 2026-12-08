@@ -18,6 +18,10 @@ fn manifest() -> Value {
 }
 
 fn review() -> ManifestReview {
+    review_for_size(7)
+}
+
+fn review_for_size(archive_size: u64) -> ManifestReview {
     plan_manifest_review(
         "0.8.0",
         Target::LinuxGnuX64,
@@ -28,7 +32,7 @@ fn review() -> ManifestReview {
             assets: &[
                 ReleaseAsset {
                     name: ARCHIVE,
-                    size: 7,
+                    size: archive_size,
                 },
                 ReleaseAsset {
                     name: "dm-release-manifest.json",
@@ -137,5 +141,88 @@ fn rejects_signed_ambiguous_or_malformed_documents() {
     assert_eq!(
         verify(duplicate_json_key.as_bytes()),
         Err(ManifestError::InvalidManifest)
+    );
+}
+
+#[test]
+fn checks_signed_archive_across_chunks_and_rejects_modified_bytes() {
+    use crate::archive_check::{ArchiveError, verify_archive_bytes};
+    use ring::digest::{SHA256, digest};
+
+    let data: Vec<_> = (0..65_793u32)
+        .map(|n| (n.wrapping_mul(31) % 251) as u8)
+        .collect();
+    let hash: String = digest(&SHA256, &data)
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut document = manifest();
+    document["archives"][0]["sha256"] = json!(hash);
+    document["archives"][0]["size"] = json!(data.len());
+    let json = serde_json::to_vec(&document).unwrap();
+    let signing = fixture_key(7);
+    let key = signing.public_key().as_ref().try_into().unwrap();
+    let description = verify_manifest(
+        &review_for_size(data.len() as u64),
+        key,
+        &json,
+        signing.sign(&json).as_ref(),
+    )
+    .unwrap();
+
+    assert!(verify_archive_bytes(&description, &mut data.as_slice()).is_ok());
+    let mut edited = data.clone();
+    edited[32_768] ^= 1;
+    assert!(matches!(
+        verify_archive_bytes(&description, &mut edited.as_slice()),
+        Err(ArchiveError::DigestMismatch)
+    ));
+    assert!(matches!(
+        verify_archive_bytes(&description, &mut &data[..data.len() - 1]),
+        Err(ArchiveError::ShortArchive)
+    ));
+    let mut extra = data.clone();
+    extra.extend_from_slice(&[0, 1, 2]);
+    let mut remaining = extra.as_slice();
+    assert!(matches!(
+        verify_archive_bytes(&description, &mut remaining),
+        Err(ArchiveError::TrailingData)
+    ));
+    assert_eq!(
+        remaining,
+        &[1, 2],
+        "reads only one byte past the signed size"
+    );
+
+    use std::io::{self, Read};
+    struct InterruptThenShort<'a> {
+        data: &'a [u8],
+        first: bool,
+    }
+    impl Read for InterruptThenShort<'_> {
+        fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+            if std::mem::take(&mut self.first) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            let len = out.len().min(113);
+            self.data.read(&mut out[..len])
+        }
+    }
+    let mut short = InterruptThenShort {
+        data: &data,
+        first: true,
+    };
+    assert!(verify_archive_bytes(&description, &mut short).is_ok());
+
+    struct CannotConfirmEof;
+    impl Read for CannotConfirmEof {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::BrokenPipe.into())
+        }
+    }
+    assert!(
+        matches!(verify_archive_bytes(&description, &mut data.as_slice().chain(CannotConfirmEof)),
+                     Err(ArchiveError::Read(err)) if err.kind() == io::ErrorKind::BrokenPipe)
     );
 }
