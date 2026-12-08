@@ -1,0 +1,182 @@
+use dm_mcp::{ProjectSnapshot, serve};
+use serde_json::{Value, json};
+use std::fs;
+use std::io::{Cursor, ErrorKind};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+struct Temp(PathBuf);
+
+impl Temp {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!(
+            "dm-mcp-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn begin() -> Value {
+    json!({"jsonrpc":"2.0", "id":"init", "method":"initialize", "params":{
+        "protocolVersion":"2025-11-25", "clientInfo":{"name":"test","version":"1"},
+        "capabilities":{}
+    }})
+}
+
+fn request(id: u32, method: &str, params: Value) -> Value {
+    json!({"jsonrpc":"2.0","id":id,"method":method,"params":params})
+}
+
+fn drive(proj: &ProjectSnapshot, msgs: &[Value]) -> Vec<Value> {
+    let lines = msgs
+        .iter()
+        .map(|x| x.to_string() + "\r\n")
+        .collect::<String>();
+    let mut bytes = Vec::new();
+    serve(proj, Cursor::new(lines.as_bytes()), &mut bytes).unwrap();
+    String::from_utf8(bytes)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+#[test]
+fn real_utf8_locations_with_explicit_scope_and_order() {
+    let temp = Temp::new();
+    fs::create_dir(temp.0.join("with space")).unwrap();
+    let selected = temp.0.join("with space/α.rs");
+    fs::write(&selected, "я needle needle\r\nno\r\nneedle\r\n").unwrap();
+    fs::write(temp.0.join("not-selected.rs"), "needle").unwrap();
+    fs::write(temp.0.join(".env"), "needle=private").unwrap();
+    let proj = ProjectSnapshot::open(&temp.0, &["with space/α.rs".into()]).unwrap();
+    fs::write(&selected, "no").unwrap(); // calls only see the startup snapshot
+    let replies = drive(
+        &proj,
+        &[
+            request(0, "tools/list", json!({})),
+            begin(),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            request(1, "tools/list", json!({})),
+            request(2, "tools/call", json!({"name":"project.info"})),
+            request(
+                3,
+                "tools/call",
+                json!({"name":"code.search","arguments":{"query":"needle","limit":2}}),
+            ),
+            request(
+                4,
+                "tools/call",
+                json!({"name":"code.search","arguments":{"query":"needle","limit":3}}),
+            ),
+            request(
+                5,
+                "tools/call",
+                json!({"name":"code.search","arguments":{"query":"needle","path":".."}}),
+            ),
+            request(6, "tools/call", json!({"name":"shell.exec"})),
+        ],
+    );
+    assert_eq!(replies.len(), 8);
+    assert_eq!(replies[0]["error"]["code"], -32002);
+    assert_eq!(replies[1]["id"], "init");
+    assert_eq!(replies[2]["result"]["tools"].as_array().unwrap().len(), 2);
+    assert_eq!(replies[3]["result"]["structuredContent"]["sourceCount"], 1);
+    let s = &replies[4]["result"]["structuredContent"];
+    assert_eq!(
+        s["matches"],
+        json!([
+            {"path":"with space/α.rs","line":1,"column":3},
+            {"path":"with space/α.rs","line":1,"column":10}
+        ])
+    );
+    assert_eq!(s["truncated"], true);
+    assert_eq!(
+        replies[5]["result"]["structuredContent"]["truncated"],
+        false
+    );
+    assert_eq!(replies[6]["result"]["isError"], true);
+    assert_eq!(replies[7]["error"]["code"], -32602);
+}
+
+#[test]
+fn invalid_frames_do_not_turn_into_paths_or_unbounded_allocations() {
+    let tmp = Temp::new();
+    let project = ProjectSnapshot::open(&tmp.0, &[]).unwrap();
+    let mut out = Vec::new();
+    let mut invalid = Cursor::new(b"not-json\n".as_slice());
+    serve(&project, &mut invalid, &mut out).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&out).unwrap()["error"]["code"],
+        -32700
+    );
+    out.clear();
+    let mut input = vec![b'a'; 16 * 1024 + 1];
+    input.push(b'\n');
+    assert_eq!(
+        serve(&project, Cursor::new(input), &mut out)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::InvalidData
+    );
+    assert!(out.is_empty());
+    assert_eq!(
+        serve(&project, Cursor::new(b"{}".as_slice()), out)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::UnexpectedEof
+    );
+}
+
+#[test]
+fn rejects_hidden_traversal_duplicates_and_non_source_files() {
+    let tmp = Temp::new();
+    for path in ["visible.rs", ".hidden.rs", "test-secret.rs", "sample.toml"] {
+        fs::write(tmp.0.join(path), "fixture").unwrap();
+    }
+    for path in [
+        ".hidden.rs",
+        "../visible.rs",
+        "test-secret.rs",
+        "sample.toml",
+        "NUL.rs",
+        "visible.rs:stream",
+    ] {
+        assert!(
+            ProjectSnapshot::open(&tmp.0, &[Path::new(path).into()]).is_err(),
+            "{path}"
+        );
+    }
+    assert!(ProjectSnapshot::open(&tmp.0, &["visible.rs".into(), "visible.rs".into()]).is_err());
+    assert!(ProjectSnapshot::open(&tmp.0, &[tmp.0.join("visible.rs")]).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn skips_symlinks_hardlinks_and_symlinked_directories() {
+    use std::os::unix::fs::symlink;
+    let tmp = Temp::new();
+    let outside = Temp::new();
+    let file = outside.0.join("outside.rs");
+    fs::write(&file, "not authorized").unwrap();
+    symlink(&file, tmp.0.join("alias.rs")).unwrap();
+    symlink(&outside.0, tmp.0.join("external")).unwrap();
+    fs::hard_link(&file, tmp.0.join("hard.rs")).unwrap();
+    for path in ["alias.rs", "external/outside.rs", "hard.rs"] {
+        assert!(
+            ProjectSnapshot::open(&tmp.0, &[path.into()]).is_err(),
+            "{path}"
+        );
+    }
+}

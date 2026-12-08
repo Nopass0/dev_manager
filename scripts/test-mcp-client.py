@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Read-only smoke through the official Python MCP SDK and the actual dm binary.
+
+Run with mcp==1.26.0 in a test environment. Uses only a disposable project.
+"""
+import asyncio
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+
+async def check(binary: Path) -> None:
+    with TemporaryDirectory(prefix="dm-mcp-") as temp:
+        workspace = Path(temp) / "read only workspace"
+        workspace.mkdir()
+        (workspace / "src").mkdir()
+        source = workspace / "src" / "fixture.rs"
+        expected = "я needle\r\nneedle needle\r\n".encode()
+        source.write_bytes(expected)
+        (workspace / ".env").write_text("needle=not-in-scope\n", encoding="utf-8")
+        (workspace / "unselected.rs").write_text("needle\n", encoding="utf-8")
+        # Let the SDK manage its default minimal environment. Forward an
+        # optional Linux loader path only when dependencies are unpacked locally.
+        env = {"RUST_LOG": "trace"}
+        if "LD_LIBRARY_PATH" in os.environ:
+            env["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH"]
+        process = StdioServerParameters(
+            command=str(binary),
+            args=["mcp", "serve", "--workspace", str(workspace),
+                  "--source", "src/fixture.rs"],
+            env=env,
+        )
+        async with stdio_client(process) as (read, write):
+            async with ClientSession(read, write) as session:
+                hello = await session.initialize()
+                assert hello.protocolVersion == "2025-11-25"
+                assert set(tool.name for tool in (await session.list_tools()).tools) == {
+                    "project.info", "code.search"
+                }
+                info = await session.call_tool("project.info", {})
+                assert info.structuredContent == {
+                    "name": "read only workspace", "sourceCount": 1, "readOnly": True,
+                }
+                found = await session.call_tool("code.search", {"query": "needle", "limit": 2})
+                assert found.structuredContent == {
+                    "matches": [
+                        {"path": "src/fixture.rs", "line": 1, "column": 3},
+                        {"path": "src/fixture.rs", "line": 2, "column": 1},
+                    ],
+                    "truncated": True,
+                }
+                invalid = await session.call_tool("code.search", {"query": "", "limit": 0})
+                assert invalid.isError
+        assert source.read_bytes() == expected
+        print("DM_MCP_OFFICIAL_CLIENT_PASS")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: test-mcp-client.py path/to/dm")
+    asyncio.run(asyncio.wait_for(check(Path(sys.argv[1]).resolve()), 30))

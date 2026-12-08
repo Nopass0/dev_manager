@@ -1,0 +1,245 @@
+//! Bounded startup snapshot. Remote inputs do not appear in filesystem calls.
+
+use serde::Serialize;
+use std::collections::BTreeSet;
+use std::fs::{self, File, Metadata};
+use std::io::{self, Read};
+use std::path::{Component, Path, PathBuf};
+
+const MAX_FILES: usize = 64;
+const MAX_FILE_BYTES: usize = 128 * 1024;
+const MAX_QUERY_BYTES: usize = 256;
+const MAX_RESULTS: usize = 100;
+
+/// Content opened once from user-supplied source paths, not MCP arguments.
+pub struct ProjectSnapshot {
+    name: String,
+    files: Vec<(String, String)>,
+}
+
+#[derive(Debug, Eq, PartialEq, Serialize)]
+pub(crate) struct Location<'a> {
+    pub path: &'a str,
+    pub line: usize,
+    pub column: usize,
+}
+
+#[derive(Debug, Eq, PartialEq, Serialize)]
+pub(crate) struct SearchResult<'a> {
+    pub matches: Vec<Location<'a>>,
+    pub truncated: bool,
+}
+
+impl ProjectSnapshot {
+    /// Snapshot an absolute project directory and up to 64 explicitly
+    /// named, project-relative UTF-8 source files.
+    ///
+    /// Each file is capped at 128 KiB. Hidden and sensitive paths, links,
+    /// non-source extensions, and traversal are rejected. This is a local
+    /// workspace boundary, not an OS sandbox against concurrent local changes.
+    pub fn open(root: &Path, sources: &[PathBuf]) -> io::Result<Self> {
+        if !root.is_absolute() || sources.len() > MAX_FILES {
+            return Err(invalid(
+                "use an absolute workspace and at most 64 source files",
+            ));
+        }
+        let root_file = fs::symlink_metadata(root)?;
+        if !root_file.is_dir() || is_link(&root_file) {
+            return Err(invalid("workspace must be a direct directory"));
+        }
+        let root = root.canonicalize()?;
+        let name = root
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or_else(|| invalid("workspace must be a named UTF-8 directory"))?;
+        if name.chars().count() > 128 || name.chars().any(char::is_control) {
+            return Err(invalid("invalid workspace name"));
+        }
+        let mut files = Vec::with_capacity(sources.len());
+        let mut seen = BTreeSet::new();
+        for src in sources {
+            let path = src
+                .to_str()
+                .ok_or_else(|| invalid("source path must be UTF-8"))?;
+            if path.is_empty()
+                || path.len() > 512
+                || path.contains(':')
+                || path.split(['/', '\\']).any(forbidden_name)
+            {
+                return Err(invalid("source path must be visible and project-relative"));
+            }
+            let mut absolute = root.clone();
+            let mut parts = Vec::new();
+            for c in src.components() {
+                let Component::Normal(c) = c else {
+                    return Err(invalid("source path must be project-relative"));
+                };
+                parts.push(
+                    c.to_str()
+                        .ok_or_else(|| invalid("source path must be UTF-8"))?,
+                );
+                absolute.push(c);
+                if is_link(&fs::symlink_metadata(&absolute)?) {
+                    return Err(invalid("source path contains a link"));
+                }
+            }
+            let relative = parts.join("/");
+            if !seen.insert(relative.to_ascii_lowercase()) {
+                return Err(invalid("duplicate source path"));
+            }
+            let metadata = fs::symlink_metadata(&absolute)?;
+            if !is_source_extension(src)
+                || !metadata.is_file()
+                || is_link(&metadata)
+                || !single_link(&metadata)
+            {
+                return Err(invalid("source must be a regular allowlisted file"));
+            }
+            let resolved = absolute.canonicalize()?;
+            if !resolved.starts_with(&root) {
+                return Err(invalid("source is outside the workspace"));
+            }
+            let file = File::open(resolved)?;
+            let opened = file.metadata()?;
+            if !opened.is_file() || !single_link(&opened) || opened.len() > MAX_FILE_BYTES as u64 {
+                return Err(invalid("invalid source file or source exceeds 128 KiB"));
+            }
+            let mut bytes = Vec::new();
+            file.take(MAX_FILE_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)?;
+            if bytes.len() > MAX_FILE_BYTES {
+                return Err(invalid("source exceeds 128 KiB"));
+            }
+            let text = String::from_utf8(bytes).map_err(|_| invalid("source must be UTF-8"))?;
+            if text.contains('\0') {
+                return Err(invalid("binary source is not supported"));
+            }
+            files.push((relative, text));
+        }
+        files.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        Ok(Self {
+            name: name.to_owned(),
+            files,
+        })
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.files.len()
+    }
+
+    pub(crate) fn search(&self, query: &str, limit: usize) -> Option<SearchResult<'_>> {
+        if query.is_empty()
+            || query.len() > MAX_QUERY_BYTES
+            || query.chars().any(char::is_control)
+            || !(1..=MAX_RESULTS).contains(&limit)
+        {
+            return None;
+        }
+        let mut matches = Vec::with_capacity(limit);
+        for (path, text) in &self.files {
+            for (i, line) in text.lines().enumerate() {
+                for (start, _) in line.match_indices(query) {
+                    if matches.len() == limit {
+                        return Some(SearchResult {
+                            matches,
+                            truncated: true,
+                        });
+                    }
+                    matches.push(Location {
+                        path,
+                        line: i + 1,
+                        column: line[..start].chars().count() + 1,
+                    });
+                }
+            }
+        }
+        Some(SearchResult {
+            matches,
+            truncated: false,
+        })
+    }
+}
+
+fn forbidden_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let stem = lower.split('.').next().unwrap_or_default();
+    let reserved = matches!(stem, "aux" | "con" | "nul" | "prn")
+        || ((stem.starts_with("com") || stem.starts_with("lpt"))
+            && stem.len() == 4
+            && stem.as_bytes()[3].is_ascii_digit());
+    name.is_empty()
+        || name.starts_with('.')
+        || name.ends_with(['.', ' '])
+        || name.chars().any(char::is_control)
+        || reserved
+        || [
+            "secret",
+            "credential",
+            "private_key",
+            "node_modules",
+            "target",
+            "vendor",
+        ]
+        .iter()
+        .any(|word| lower.contains(word))
+}
+
+fn is_source_extension(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "rs" | "ts"
+            | "tsx"
+            | "js"
+            | "jsx"
+            | "py"
+            | "go"
+            | "c"
+            | "cc"
+            | "h"
+            | "hpp"
+            | "cpp"
+            | "zig"
+            | "lua"
+            | "java"
+            | "kt"
+            | "swift"
+            | "css"
+            | "html"
+    )
+}
+
+fn is_link(meta: &Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        meta.file_attributes() & 0x400 != 0 // FILE_ATTRIBUTE_REPARSE_POINT
+    }
+    #[cfg(not(windows))]
+    false
+}
+
+#[cfg(unix)]
+fn single_link(meta: &Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    meta.nlink() == 1
+}
+
+#[cfg(not(unix))]
+fn single_link(_meta: &Metadata) -> bool {
+    true
+}
+
+fn invalid(reason: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, reason)
+}

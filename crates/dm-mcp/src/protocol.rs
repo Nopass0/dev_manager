@@ -1,0 +1,180 @@
+//! MCP 2025-11-25 stdio transport and JSON-RPC state machine.
+
+use crate::ProjectSnapshot;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::io::{self, BufRead, Write};
+
+const VERSION: &str = "2025-11-25";
+const MAX_FRAME: usize = 16 * 1024;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Phase {
+    New,
+    Initializing,
+    Ready,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearchArgs {
+    query: String,
+    #[serde(default = "default_limit")]
+    limit: usize,
+}
+
+const fn default_limit() -> usize {
+    20
+}
+
+/// Serve one MCP client over newline-delimited UTF-8 JSON-RPC.
+///
+/// The caller owns the input and output. EOF terminates normally. Oversized
+/// or incomplete frames terminate the session; invalid JSON on a complete
+/// frame yields a protocol error. Output contains only protocol responses.
+pub fn serve<R: BufRead, W: Write>(
+    project: &ProjectSnapshot,
+    mut input: R,
+    mut output: W,
+) -> io::Result<()> {
+    let mut phase = Phase::New;
+    let mut frame = Vec::with_capacity(512);
+    while read_frame(&mut input, &mut frame)? {
+        let response = match serde_json::from_slice::<Value>(&frame) {
+            Ok(request) => dispatch(project, &mut phase, request),
+            Err(_) => Some(error(Value::Null, -32700, "Invalid JSON")),
+        };
+        if let Some(msg) = response {
+            serde_json::to_writer(&mut output, &msg)?;
+            output.write_all(b"\n")?;
+            output.flush()?;
+        }
+    }
+    Ok(())
+}
+
+fn read_frame(input: &mut impl BufRead, frame: &mut Vec<u8>) -> io::Result<bool> {
+    frame.clear();
+    loop {
+        let available = input.fill_buf()?;
+        if available.is_empty() {
+            return if frame.is_empty() {
+                Ok(false)
+            } else {
+                Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "Incomplete MCP frame",
+                ))
+            };
+        }
+        let line = available.iter().position(|b| *b == b'\n');
+        let count = line.unwrap_or(available.len());
+        if frame.len() + count > MAX_FRAME {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "MCP frame exceeds 16 KiB",
+            ));
+        }
+        frame.extend_from_slice(&available[..count]);
+        input.consume(count + usize::from(line.is_some()));
+        if line.is_some() {
+            return Ok(true);
+        }
+    }
+}
+
+fn dispatch(project: &ProjectSnapshot, phase: &mut Phase, request: Value) -> Option<Value> {
+    let valid_version = request.get("jsonrpc").and_then(Value::as_str) == Some("2.0");
+    let id = request.get("id");
+    let method = request.get("method").and_then(Value::as_str);
+    let params = request.get("params");
+    let valid_id =
+        id.is_none_or(|id| id.is_string() || id.as_i64().is_some() || id.as_u64().is_some());
+    if !valid_version || !valid_id || method.is_none() {
+        return Some(error(Value::Null, -32600, "Invalid request"));
+    }
+    let method = method?;
+    let Some(id) = id.cloned() else {
+        if method == "notifications/initialized" && *phase == Phase::Initializing {
+            *phase = Phase::Ready;
+        }
+        return None;
+    };
+    let ok = |result| json!({"jsonrpc": "2.0", "id": id, "result": result});
+    let reply = match method {
+        "ping" => ok(json!({})),
+        "initialize" if *phase == Phase::New => {
+            let valid = params.is_some_and(|p| {
+                p.get("protocolVersion").is_some_and(Value::is_string)
+                    && p.get("capabilities").is_some_and(Value::is_object)
+                    && p.get("clientInfo").is_some_and(|c| {
+                        c.get("name").is_some_and(Value::is_string)
+                            && c.get("version").is_some_and(Value::is_string)
+                    })
+            });
+            if !valid {
+                return Some(error(id, -32602, "Invalid initialize parameters"));
+            }
+            *phase = Phase::Initializing;
+            ok(
+                json!({"protocolVersion": VERSION, "capabilities": {"tools": {"listChanged": false}},
+                "serverInfo": {"name": "dev-manager", "version": env!("CARGO_PKG_VERSION")}}),
+            )
+        }
+        "initialize" => error(id, -32600, "Session already initialized"),
+        _ if *phase != Phase::Ready => error(id, -32002, "Initialize the MCP session first"),
+        "tools/list" => ok(json!({"tools":[
+            {"name":"project.info", "title":"Project info", "description":"Name and size of the read-only source snapshot.",
+             "inputSchema":{"type":"object","properties":{},"additionalProperties":false},
+             "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}},
+            {"name":"code.search","title":"Code search","description":"Find literal source text. Returns filenames and 1-based Unicode scalar positions, never source contents.",
+             "inputSchema":{"type":"object","properties":{
+                "query":{"type":"string","minLength":1,"maxLength":256},
+                "limit":{"type":"integer","minimum":1,"maximum":100,"default":20}},
+                "required":["query"],"additionalProperties":false},
+             "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}
+        ]})),
+        "tools/call" => {
+            let Some(params) = params.and_then(Value::as_object) else {
+                return Some(error(id, -32602, "Expected tool parameters"));
+            };
+            let empty = json!({});
+            let args = params.get("arguments").unwrap_or(&empty);
+            let result = match params.get("name").and_then(Value::as_str) {
+                Some("project.info") if args.as_object().is_some_and(|m| m.is_empty()) => {
+                    tool_result(
+                        json!({"name":project.name(),"sourceCount":project.len(),"readOnly":true}),
+                    )
+                }
+                Some("code.search") => {
+                    let result = serde_json::from_value::<SearchArgs>(args.clone())
+                        .ok()
+                        .and_then(|a| project.search(&a.query, a.limit));
+                    match result {
+                        Some(result) => tool_result(json!(result)),
+                        None => tool_error(
+                            "Use a literal query of 1–256 UTF-8 bytes and a limit of 1–100.",
+                        ),
+                    }
+                }
+                Some("project.info") => tool_error("project.info takes no arguments."),
+                _ => return Some(error(id, -32602, "Unknown tool")),
+            };
+            ok(result)
+        }
+        _ => error(id, -32601, "Unknown method"),
+    };
+    Some(reply)
+}
+
+fn error(id: Value, code: i32, message: &str) -> Value {
+    json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
+}
+
+fn tool_result(value: Value) -> Value {
+    json!({"content":[{"type":"text","text":value.to_string()}],"structuredContent":value})
+}
+
+fn tool_error(text: &str) -> Value {
+    json!({"content":[{"type":"text","text":text}],"isError":true})
+}

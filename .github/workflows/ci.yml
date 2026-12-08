@@ -56,6 +56,11 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      - name: Verify local MCP with the official client
+        run: |
+          python -m pip install "mcp==1.26.0"
+          python scripts/test-mcp-client.py "target/debug/dm${{ runner.os == 'Windows' && '.exe' || '' }}"
+
   build-release:
     name: Release build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
