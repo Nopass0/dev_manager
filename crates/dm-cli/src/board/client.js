@@ -6,6 +6,8 @@ let tasks = [];
 let dragged = null;
 let marker = null;
 let busy = false;
+let dragPoint = null;
+let scrollFrame = 0;
 
 function clearMarker() {
   if (marker) marker.classList.remove('drop-before', 'drop-end');
@@ -63,6 +65,7 @@ function render(focusId) {
       card.addEventListener('dragend', () => {
         card.classList.remove('dragging');
         dragged = null;
+        stopDragScroll();
         clearMarker();
       });
       if (focusId === task.id) card.focus();
@@ -77,31 +80,70 @@ function targetIn(column, y) {
   });
 }
 
+function showMarker(column, y) {
+  const before = targetIn(column, y);
+  const next = before || column;
+  if (next === marker) return;
+  clearMarker();
+  marker = next;
+  marker.classList.add(before ? 'drop-before' : 'drop-end');
+}
+
+function stopDragScroll() {
+  dragPoint = null;
+  if (scrollFrame) cancelAnimationFrame(scrollFrame);
+  scrollFrame = 0;
+}
+
+// Scroll the document only while a native drag is over a column edge.
+// After each scroll, recompute the insertion marker at the same pointer.
+function dragScroll() {
+  scrollFrame = 0;
+  if (!dragged || busy || !dragPoint) return;
+  const {x, y} = dragPoint;
+  const column = document.elementFromPoint(x, y)?.closest('.column');
+  if (!column) return clearMarker();
+  const edge = Math.min(72, innerHeight / 8);
+  const amount = matchMedia('(prefers-reduced-motion: reduce)').matches ? 7 : 14;
+  const delta = y < edge ? -amount : y > innerHeight - edge ? amount : 0;
+  if (!delta) return;
+  const previous = scrollY;
+  window.scrollBy({top: delta, behavior: 'instant'});
+  showMarker(column, y);
+  if (scrollY !== previous) scrollFrame = requestAnimationFrame(dragScroll);
+}
+
 for (const column of columns) {
   column.addEventListener('dragover', event => {
-    if (!dragged || busy) return;
+    if (!dragged || busy || !event.dataTransfer) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
-    const before = targetIn(column, event.clientY);
-    const next = before || column;
-    if (next === marker) return;
-    clearMarker();
-    marker = next;
-    marker.classList.add(before ? 'drop-before' : 'drop-end');
+    showMarker(column, event.clientY);
+    dragPoint = {x: event.clientX, y: event.clientY};
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(dragScroll);
   });
   column.addEventListener('drop', event => {
     if (!dragged || busy) return;
     event.preventDefault();
     const id = dragged.dataset.id;
-    const before = targetIn(column, event.clientY);
+    // Commit the insertion position the user actually saw. Browser
+    // dragover and drop can straddle the last auto-scrolled frame.
+    const before = marker && column.contains(marker)
+      ? (marker === column ? undefined : marker)
+      : targetIn(column, event.clientY);
+    stopDragScroll();
     clearMarker();
     move(id, column.dataset.status, before?.dataset.id);
   });
 }
 
 document.addEventListener('dragover', event => {
-  if (marker && event.target instanceof Element && !event.target.closest('.column')) clearMarker();
+  if (event.target instanceof Element && !event.target.closest('.column')) {
+    stopDragScroll();
+    clearMarker();
+  }
 });
+window.addEventListener('blur', stopDragScroll);
 
 async function load(focusId) {
   const response = await fetch('/api/tasks');

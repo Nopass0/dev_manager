@@ -111,7 +111,7 @@ impl ManagedProcess {
                 })
             });
             if let Some(s) = stderr {
-                read_lines(BufReader::new(s), &svc, LogLevel::Error, log_tx).await;
+                read_lines(BufReader::new(s), &svc, LogLevel::Stderr, log_tx).await;
             }
             if let Some(t) = out_task {
                 let _ = t.await;
@@ -262,6 +262,48 @@ pub fn shell_split(command: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn child_normal_output_fixture() {
+        if std::env::var_os("DM_TEST_LOG_STREAMS").is_none() {
+            return;
+        }
+        println!("dm-stream-fixture-out");
+        eprintln!("dm-stream-fixture-diagnostic");
+    }
+
+    #[tokio::test]
+    async fn successful_child_stderr_is_not_an_error() {
+        let executable = std::env::current_exe().unwrap();
+        let command = format!(
+            "\"{}\" --exact process::tests::child_normal_output_fixture --nocapture",
+            executable.display()
+        );
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut child = ManagedProcess::spawn(
+            "fixture",
+            &command,
+            &std::env::temp_dir(),
+            &[("DM_TEST_LOG_STREAMS".to_string(), "1".to_string())],
+            tx,
+        )
+        .await
+        .unwrap();
+        assert!(child.wait_exit().await.unwrap().success());
+        let mut out = None;
+        let mut diagnostic = None;
+        while let Some(line) = rx.recv().await {
+            match line.text.as_str() {
+                "dm-stream-fixture-out" => out = Some(line.level),
+                "dm-stream-fixture-diagnostic" => diagnostic = Some(line.level),
+                _ => {}
+            }
+        }
+        assert_eq!(out, Some(LogLevel::Info));
+        assert_eq!(diagnostic, Some(LogLevel::Stderr));
+        assert_eq!(LogLevel::Stderr.label(), "STDERR");
+        assert_eq!(LogLevel::Error.label(), "ERR");
+    }
 
     #[test]
     fn splits_simple_command() {

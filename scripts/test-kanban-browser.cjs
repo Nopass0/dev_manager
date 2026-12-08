@@ -71,10 +71,68 @@ async function run() {
     if (process.env.DM_BOARD_TEST_SCREENSHOT) {
       await page.screenshot({ path: process.env.DM_BOARD_TEST_SCREENSHOT });
     }
+    // Create a tall, disposable column, then use an actual pointer drag.
+    for (let i = 1; i <= 20; i++) {
+      const result = await page.request.post(new URL('/api/add/' + 'Scroll-' + i, url).href);
+      assert.equal(result.status(), 200);
+    }
+    await page.reload();
+    await page.locator('#todo').getByText('Scroll-20', { exact: true }).waitFor();
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      const scrollBy = window.scrollBy.bind(window);
+      window.testDragScrollCalls = 0;
+      window.scrollBy = (...args) => {
+        window.testDragScrollCalls++;
+        return scrollBy(...args);
+      };
+    });
+    const topCard = await card('t2').boundingBox();
+    assert.ok(topCard);
+    const x = topCard.x + 70;
+    const startY = topCard.y + 10;
+    const edgeY = page.viewportSize().height - 56;
+    await page.mouse.move(x, startY);
+    await page.mouse.down();
+    await page.mouse.move(x, startY + 24, { steps: 4 });
+    await page.waitForSelector('.card.dragging');
+    await page.mouse.move(x, edgeY);
+    await page.waitForTimeout(120);
+    await page.mouse.move(x + 1, edgeY);
+    await page.waitForFunction(() => scrollY > 125 && window.testDragScrollCalls >= 2,
+      undefined, { timeout: 6000 });
+    await page.evaluate(() => document.addEventListener('drop', event => {
+      window.observedDrop = {
+        status: event.target.closest('.column')?.dataset.status,
+        anchor: document.querySelector('#todo .drop-before')?.dataset.id || '',
+      };
+    }, { capture: true, once: true }));
+    const centerY = Math.floor(page.viewportSize().height / 2);
+    await page.mouse.move(x, centerY, { steps: 5 });
+    await page.waitForTimeout(120);
+    await page.mouse.move(x, centerY + 4);
+    const saved = page.waitForResponse(response => response.request().method() === 'POST'
+      && new URL(response.url()).pathname.startsWith('/api/move/t2/todo'));
+    await page.mouse.up();
+    const res = await saved;
+    assert.equal(res.status(), 200);
+    const {status, anchor} = await page.evaluate(() => window.observedDrop);
+    assert.equal(status, 'todo');
+    assert.equal(new URL(res.url()).pathname, '/api/move/t2/todo' + (anchor ? '/' + anchor : ''));
+    await page.reload();
+    await page.waitForFunction(({ anchor }) => {
+      const cards = [...document.querySelectorAll('#todo .card')].map(card => card.dataset.id);
+      if (!anchor) return cards.at(-1) === 't2';
+      return cards.includes('t2') && cards.indexOf(anchor) === cards.indexOf('t2') + 1;
+    }, { anchor });
+    if (process.env.DM_BOARD_SCROLL_SCREENSHOT) {
+      await card('t2').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: process.env.DM_BOARD_SCROLL_SCREENSHOT });
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     assert.deepEqual(failures, []);
-    console.log('PASS: real drag, reload, stale anchor, simulated save error, UTF-8, narrow viewport');
+    console.log('PASS: real drag, edge scroll with precise drop, reload, stale anchor, simulated save error, UTF-8, narrow viewport');
   } finally {
     await browser.close();
   }

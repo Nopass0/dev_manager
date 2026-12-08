@@ -32,9 +32,15 @@ On desktop, drag a card before another card or to the end of a column. The inser
 
 ![Board after moving cards and reloading](../../assets/kanban-ordered-move.png)
 
+Long boards scroll vertically while dragging near the viewport edge. The highlighted insertion slot determines where the card is saved. Reduced-motion preference lowers the scroll speed; mobile layouts still offer explicit card buttons.
+
+![Board after dragging through a long column](../../assets/kanban-edge-scroll.png)
+
 Browser check: run `dm board --port 19117` in a new empty temporary directory. With Playwright and Chromium installed, run `node scripts/test-kanban-browser.cjs` from the repository. The check creates its own fixture cards and refuses to run on a nonempty board.
 
 ## `dm logs [svc]`
+
+`OUT` is child stdout, `STDERR` is the child diagnostic stream, and `ERR` is a Dev Manager error. A stderr line alone does not imply a failed process; check its exit status.
 Service logs. Stream live from an active `dm start`.
 
 ## `dm commit [target] [message]`

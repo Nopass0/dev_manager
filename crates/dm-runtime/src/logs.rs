@@ -10,7 +10,9 @@ use dm_core::project::ServiceLanguage;
 pub enum LogLevel {
     /// Стандартный вывод процесса (stdout).
     Info,
-    /// Поток ошибок процесса (stderr).
+    /// Дочерний stderr: диагностический поток, сам по себе не ошибка.
+    Stderr,
+    /// Подтверждённая ошибка Dev Manager или сбой запуска/завершения.
     Error,
     /// Системное сообщение от самого Dev Manager (не от сервиса).
     System,
@@ -22,6 +24,7 @@ impl LogLevel {
         match self {
             LogLevel::Info => "OUT",
             LogLevel::Error => "ERR",
+            LogLevel::Stderr => "STDERR",
             LogLevel::System => "SYS",
         }
     }
