@@ -12,3 +12,6 @@ thiserror.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 directories.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ring = "0.17.14"

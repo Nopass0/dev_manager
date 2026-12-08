@@ -6,9 +6,9 @@
 const MAX_ASSETS: usize = 64;
 const MANIFEST: &str = "dm-release-manifest.json";
 const SIGNATURE: &str = "dm-release-manifest.json.sig";
-const MAX_MANIFEST_BYTES: u64 = 32 * 1024;
+pub(super) const MAX_MANIFEST_BYTES: u64 = 32 * 1024;
 const MAX_SIGNATURE_BYTES: u64 = 1024;
-const MAX_ARCHIVE_BYTES: u64 = 128 * 1024 * 1024;
+pub(super) const MAX_ARCHIVE_BYTES: u64 = 128 * 1024 * 1024;
 const OFFICIAL_DOWNLOAD_ROOT: &str = "https://github.com/Nopass0/dev_manager/releases/download";
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -42,7 +42,9 @@ pub enum Target {
 }
 
 impl Target {
-    fn archive(self) -> &'static str {
+    pub(super) const ALL: [Self; 3] = [Self::WindowsX64, Self::LinuxGnuX64, Self::MacArm64];
+
+    pub(super) fn archive(self) -> &'static str {
         match self {
             Self::WindowsX64 => "dm-x86_64-pc-windows-msvc.zip",
             Self::LinuxGnuX64 => "dm-x86_64-unknown-linux-gnu.tar.gz",
@@ -69,6 +71,8 @@ pub struct ManifestReview {
     pub manifest_url: String,
     pub signature_url: String,
     pub expected_archive_name: &'static str,
+    /// Advertised archive length; the signed manifest must agree.
+    pub expected_archive_size: u64,
 }
 
 /// Typed metadata from one release; no external URLs are accepted.
@@ -90,13 +94,13 @@ fn check_asset(
     assets: &[ReleaseAsset<'_>],
     name: &'static str,
     limit: u64,
-) -> Result<(), PlanError> {
+) -> Result<u64, PlanError> {
     let mut found = assets.iter().filter(|asset| asset.name == name);
     let first = found.next().ok_or(PlanError::MissingOrInvalidAsset(name))?;
     if first.size == 0 || first.size > limit || found.next().is_some() {
         return Err(PlanError::MissingOrInvalidAsset(name));
     }
-    Ok(())
+    Ok(first.size)
 }
 
 /// Decide whether one official GitHub Releases entry is worth reviewing.
@@ -121,7 +125,7 @@ pub fn plan_manifest_review(
     if version <= installed {
         return Err(PlanError::NotNewer);
     }
-    check_asset(release.assets, target.archive(), MAX_ARCHIVE_BYTES)?;
+    let archive_size = check_asset(release.assets, target.archive(), MAX_ARCHIVE_BYTES)?;
     check_asset(release.assets, MANIFEST, MAX_MANIFEST_BYTES)?;
     check_asset(release.assets, SIGNATURE, MAX_SIGNATURE_BYTES)?;
     let base = format!("{OFFICIAL_DOWNLOAD_ROOT}/{}", release.tag);
@@ -130,6 +134,7 @@ pub fn plan_manifest_review(
         manifest_url: format!("{base}/{MANIFEST}"),
         signature_url: format!("{base}/{SIGNATURE}"),
         expected_archive_name: target.archive(),
+        expected_archive_size: archive_size,
     })
 }
 

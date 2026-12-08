@@ -180,6 +180,7 @@ subsystems, 52 unit tests (`cargo test --workspace`).
 - 🗂 [Single `.env`](./docs/en/env-sync.md)
 - 🚀 [Deployment](./docs/en/deploy.md)
 - 📥 [Installation](./docs/en/installation.md)
+- [Release verification](./docs-md/release-updates.en.md) (automatic updates are not enabled)
 
 ---
 

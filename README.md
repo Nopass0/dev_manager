@@ -335,6 +335,7 @@ Full schema: [docs/configuration.md](https://nopass0.github.io/dev_manager/confi
 | [Kanban Board](https://nopass0.github.io/dev_manager/kanban/) | Local task board |
 | [Recipes](https://nopass0.github.io/dev_manager/recipes/) | Typical workflows |
 | [Troubleshooting](https://nopass0.github.io/dev_manager/troubleshooting/) | Common issues |
+| [Release verification](./docs-md/release-updates.en.md) | Signed manifest design; automatic updates are not enabled |
 | [Contributing](./CONTRIBUTING.md) | How to add features |
 
 **Examples** (`examples/`): fullstack, multi-repo, polyglot, go-monorepo,

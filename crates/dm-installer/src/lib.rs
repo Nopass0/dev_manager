@@ -31,6 +31,7 @@
 
 pub mod release_plan;
 pub mod scripts;
+pub mod signed_manifest;
 
 use dm_core::error::{DmError, DmResult};
 use std::path::{Path, PathBuf};
