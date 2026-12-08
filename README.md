@@ -73,6 +73,21 @@ tree-sitter grammars). System `git` for git commands.
 
 ---
 
+## Visual guide
+
+Use these diagrams as a command map, not screenshots. Run commands from the project directory. The examples use a service named `api` and an existing Lua file.
+
+| Task | What the commands do |
+|---|---|
+| Prepare and start | `dm setup` prepares the project. `dm start` launches configured services; `dm status` shows their state. |
+| Read output | `dm logs api` shows output for the service named `api`. `dm restart api` restarts only that service. |
+| Run Lua | Replace `scripts/smoke.lua` with an actual script path. Inspect its output and exit status before using it in a larger workflow. |
+| Update project repositories | `dm update` runs a fast-forward-only pull in configured repositories. It does **not** update the `dm` executable. |
+
+<p align="center"><img src="./assets/guide-first-run.svg" width="1024" alt="First run: setup, start, status"/></p>
+<p align="center"><img src="./assets/guide-logs.svg" width="1024" alt="Service output: status, logs, restart"/></p>
+<p align="center"><img src="./assets/guide-lua.svg" width="1024" alt="Lua: script path, launch, inspect result"/></p>
+
 ## 🚀 Quick Start
 
 ```sh
