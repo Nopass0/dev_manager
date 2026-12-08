@@ -120,9 +120,9 @@ tree-sitter-грамматик. Системный `git` — для git-кома
 | Запуск Lua | Замени `scripts/smoke.lua` на путь к своему скрипту. Проверь вывод и код завершения до включения в большой сценарий. |
 | Обновление репозиториев проекта | `dm update` выполняет fast-forward-only pull в настроенных репозиториях. Сам бинарник `dm` эта команда **не** обновляет. |
 
-<p align="center"><img src="./assets/guide-first-run.svg" width="1024" alt="Первый запуск: подготовка, запуск, статус"/></p>
-<p align="center"><img src="./assets/guide-logs.svg" width="1024" alt="Вывод сервиса: статус, логи, перезапуск"/></p>
-<p align="center"><img src="./assets/guide-lua.svg" width="1024" alt="Lua: путь скрипта, запуск, результат"/></p>
+<p align="center"><img src="./assets/guide-first-run-ru.svg" width="1024" alt="Первый запуск: подготовка, запуск, статус"/></p>
+<p align="center"><img src="./assets/guide-logs-ru.svg" width="1024" alt="Вывод сервиса: статус, логи, перезапуск"/></p>
+<p align="center"><img src="./assets/guide-lua-ru.svg" width="1024" alt="Lua: путь скрипта, запуск, результат"/></p>
 
 ## Быстрый старт
 
