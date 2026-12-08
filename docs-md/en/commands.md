@@ -24,6 +24,16 @@ arrives in the next iteration).
 ## `dm status`
 A table of services and their status (`pending/starting/running/stopped/crashed/exited`).
 
+## `dm board`
+
+### Card order
+
+On desktop, drag a card before another card or to the end of a column. The insertion marker previews the target. Use the arrow buttons or destination buttons without dragging. The board shows the new order only after a successful save and keeps the old list on failure. Touch drag-and-drop and editing from multiple server processes are not supported yet.
+
+![Board after moving cards and reloading](../../assets/kanban-ordered-move.png)
+
+Browser check: run `dm board --port 19117` in a new empty temporary directory. With Playwright and Chromium installed, run `node scripts/test-kanban-browser.cjs` from the repository. The check creates its own fixture cards and refuses to run on a nonempty board.
+
 ## `dm logs [svc]`
 Service logs. Stream live from an active `dm start`.
 
