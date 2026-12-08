@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/hero-banner.svg" alt="Dev Manager — unified microservices development manager" width="880"/>
+  <img src="./assets/hero-banner.svg" alt="Dev Manager — unified microservices development manager" width="1120"/>
 </p>
 
 <p align="center">
@@ -13,7 +13,6 @@
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green"/>
   <img alt="Commands" src="https://img.shields.io/badge/commands-55+-orange"/>
   <img alt="Templates" src="https://img.shields.io/badge/templates-12+-purple"/>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-93%20passing-brightgreen"/>
 </p>
 
 <p align="center">
@@ -33,7 +32,7 @@
 with hot-reload, multiplexes their logs into one console, and watches for code
 changes. Git commands, tests, linters, and deployment — also through `dm`.
 
-<p align="center"><em>What <code>dm start</code> looks like:</em></p>
+<p align="center"><em>Illustrated example of <code>dm start</code> (not a screenshot):</em></p>
 <p align="center">
   <img src="./assets/demo-start.svg" alt="dm start demo: colored logs, hot-reload, graceful shutdown" width="680"/>
 </p>

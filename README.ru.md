@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/hero-banner.svg" alt="Dev Manager — единый менеджер разработки микросервисов" width="880"/>
+  <img src="./assets/hero-banner.svg" alt="Dev Manager — единый менеджер разработки микросервисов" width="1120"/>
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@
 горячей перезагрузкой, мультиплексирует их логи в одну консоль и следит за
 изменениями кода. Git-команды, тесты, линтеры и деплой — тоже через `dm`.
 
-<p align="center"><em>Как выглядит <code>dm start</code>:</em></p>
+<p align="center"><em>Иллюстрация работы <code>dm start</code> (не скриншот):</em></p>
 <p align="center">
   <img src="./assets/demo-start.svg" alt="Демо dm start: цветные логи, hot-reload, корректный останов" width="680"/>
 </p>
