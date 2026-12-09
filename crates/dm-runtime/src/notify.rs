@@ -40,7 +40,7 @@ pub struct NotifyConfig {
     /// URL webhook'а (Slack/Discord/Telegram/свой сервер). Пусто — выключено.
     #[serde(default)]
     pub webhook_url: Option<String>,
-    /// Какие события слать (по умолчанию все). Имена из [`NotifyEvent::label`].
+    /// Какие события слать (по умолчанию все). Имена из `NotifyEvent::label`.
     #[serde(default)]
     pub events: Vec<String>,
     /// Имя проекта для текста уведомления (опционально).
