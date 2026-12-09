@@ -43,6 +43,8 @@ Use “Move…” to select a destination and exact insertion point with the key
 ![Kanban dialog showing the destination and insertion point](../../assets/kanban-move-dialog.webp)
 
 Search matches card titles case-insensitively and shows visible/total counts. While searching, card moves and deletion are disabled to preserve unambiguous positions. Press Escape in the search field (or clear it) to restore all cards and their saved order without rewriting the board. For the 104-card browser scenario, start a separate empty loopback board on port 19120 and run `node scripts/test-kanban-search.cjs`.
+For a 1,000-card stress check, start a fresh empty board and set `DM_BOARD_SEARCH_SIZE=1000` before running the script again. It reports median and maximum search handler and DOM time, not frame rate.
+
 
 ![Real Chromium screenshot: two filtered results out of 104 cards at 390 px](../../assets/kanban-search-mobile.webp)
 
