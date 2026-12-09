@@ -179,14 +179,20 @@ fn checks_signed_archive_across_chunks_and_rejects_modified_bytes() {
     assert_eq!(verified.bytes(), data.as_slice());
     let mut replaced = data.clone();
     replaced[0] ^= 1;
-    assert!(matches!(VerifiedPayload::verify(&description, replaced), Err(ArchiveError::DigestMismatch)));
     assert!(matches!(
-        VerifiedPayload::verify(&description, data[..data.len()-1].to_vec()),
+        VerifiedPayload::verify(&description, replaced),
+        Err(ArchiveError::DigestMismatch)
+    ));
+    assert!(matches!(
+        VerifiedPayload::verify(&description, data[..data.len() - 1].to_vec()),
         Err(ArchiveError::ShortArchive)
     ));
     let mut extended = data.clone();
     extended.push(0);
-    assert!(matches!(VerifiedPayload::verify(&description, extended), Err(ArchiveError::TrailingData)));
+    assert!(matches!(
+        VerifiedPayload::verify(&description, extended),
+        Err(ArchiveError::TrailingData)
+    ));
 
     let mut edited = data.clone();
     edited[32_768] ^= 1;
