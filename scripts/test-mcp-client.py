@@ -82,6 +82,25 @@ async def check(binary: Path) -> None:
                     assert denied.isError
                 assert source.read_text(encoding="utf-8") == "edited after startup"
                 source.write_bytes(expected)
+        opted_into_markers = StdioServerParameters(
+            command=str(binary),
+            args=[*process.args, "--marker", "z:src/fixture.rs:2",
+                  "--marker", "a:src/fixture.rs:1"],
+            env=env,
+        )
+        async with stdio_client(opted_into_markers) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                assert {tool.name for tool in (await session.list_tools()).tools} == {
+                    "project.info", "code.search", "project.markers",
+                }
+                result = await session.call_tool("project.markers", {})
+                assert result.structuredContent == {"markers": [
+                    {"id": "a", "path": "src/fixture.rs", "line": 1},
+                    {"id": "z", "path": "src/fixture.rs", "line": 2},
+                ]}
+                denied = await session.call_tool("project.markers", {"path": ".env"})
+                assert denied.isError
         assert source.read_bytes() == expected
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
 

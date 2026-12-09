@@ -1,5 +1,6 @@
 //! Bounded startup snapshot. Remote inputs do not appear in filesystem calls.
 
+use crate::markers::{self, Marker};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::fs::{self, File, Metadata};
@@ -17,6 +18,7 @@ const MAX_READ_BYTES: usize = 2048;
 pub struct ProjectSnapshot {
     name: String,
     files: Vec<(String, String)>,
+    markers: Vec<Marker>,
 }
 
 #[derive(Debug, Eq, PartialEq, Serialize)]
@@ -134,8 +136,25 @@ impl ProjectSnapshot {
         Ok(Self {
             name: name.to_owned(),
             files,
+            markers: Vec::new(),
         })
     }
+
+    /// Attach local startup markers in ID:SOURCE:LINE form.
+    ///
+    /// SOURCE is an exact already-selected source ID with slash separators;
+    /// LINE is a one-based line in the cached source. Returns the new
+    /// snapshot, or InvalidInput without opening any file. At most 16 markers
+    /// are accepted, with distinct ASCII IDs. The client cannot add markers.
+    pub fn with_markers(mut self, requested: &[String]) -> io::Result<Self> {
+        self.markers = markers::parse(requested, |path, line| {
+            self.files.binary_search_by(|(id, _)| id.as_str().cmp(path)).ok()
+                .is_some_and(|i| line <= self.files[i].1.lines().count())
+        })?;
+        Ok(self)
+    }
+
+    pub(crate) fn markers(&self) -> &[Marker] { &self.markers }
 
     pub(crate) fn name(&self) -> &str {
         &self.name

@@ -73,6 +73,9 @@ pub enum McpAction {
         /// Allow code.read to disclose excerpts from the explicitly selected files.
         #[arg(long)]
         allow_source_read: bool,
+        /// Expose one marker as ID:SOURCE:LINE from the selected source snapshot; repeatable.
+        #[arg(long = "marker", value_name = "ID:SOURCE:LINE")]
+        markers: Vec<String>,
     },
 }
 
@@ -224,10 +227,11 @@ pub async fn run(cli: Cli) -> DmResult<()> {
                 workspace,
                 sources,
                 allow_source_read,
+                markers,
             },
     } = &cli.command
     {
-        let project = dm_mcp::ProjectSnapshot::open(workspace, sources)?;
+        let project = dm_mcp::ProjectSnapshot::open(workspace, sources)?.with_markers(markers)?;
         dm_mcp::serve_with_source_read(
             &project,
             std::io::stdin().lock(),

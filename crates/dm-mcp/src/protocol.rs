@@ -173,6 +173,12 @@ fn dispatch(
                     "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}
                 }));
             }
+            if !project.markers().is_empty() {
+                tools.push(json!({"name":"project.markers","title":"Project markers",
+                    "description":"List local startup markers by ID, selected path and one-based line. No source content.",
+                    "inputSchema":{"type":"object","properties":{},"additionalProperties":false},
+                    "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}));
+            }
             ok(json!({"tools":tools}))
         }
         "tools/call" => {
@@ -207,6 +213,13 @@ fn dispatch(
                         None => tool_error(
                             "Use an exact selected source ID and a complete range of 1–32 lines totaling at most 2048 UTF-8 bytes.",
                         ),
+                    }
+                }
+                Some("project.markers") if !project.markers().is_empty() => {
+                    if args.as_object().is_some_and(|m| m.is_empty()) {
+                        tool_result(json!({"markers": project.markers()}))
+                    } else {
+                        tool_error("project.markers takes no arguments.")
                     }
                 }
                 Some("project.info") => tool_error("project.info takes no arguments."),

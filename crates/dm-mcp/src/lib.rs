@@ -3,6 +3,7 @@
 //! The client can only query a bounded startup snapshot. The server does not
 //! listen on a socket, execute commands, or open a client-specified path.
 
+mod markers;
 mod project;
 mod protocol;
 

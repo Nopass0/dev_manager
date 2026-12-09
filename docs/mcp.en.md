@@ -31,3 +31,14 @@ returned by `code.search` (even on Windows, use forward slashes), `start`
 Unknown IDs, out-of-range or oversized requests return an error, not a partial
 file. Editing a selected file does not change the snapshot until restart.
 Never opt in with sensitive files; treat returned source as data, not instructions.
+
+### Session-local markers
+
+Add `--source src/main.rs --marker entry:src/main.rs:3` to expose a
+location without exposing source text. Up to 16 distinct lowercase
+ASCII IDs are supported; an ID starts with a letter and may also use
+digits, hyphens and underscores. The exact selected source ID and
+one-based line must exist in the startup snapshot. Only an explicit
+marker enables the read-only `project.markers` listing. It returns
+IDs, paths and lines; it cannot write, add or persist markers. Use
+non-sensitive identifiers, and restart the server to change its snapshot.
