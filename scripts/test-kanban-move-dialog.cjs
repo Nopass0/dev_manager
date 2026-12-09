@@ -100,8 +100,28 @@ async function run() {
     await dialog.getByRole('button', { name: 'Отмена' }).click();
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(await trigger.evaluate(node => node === document.activeElement), true);
+    // Retry the rejected empty-column move as a new explicit keyboard action.
+    // The server must receive exactly one fresh POST, now with no before-card.
+    await page.unroute('**/api/move/t1/done');
+    await open();
+    await column.selectOption('done');
+    await page.waitForFunction(() => document.querySelector('#move-before').options.length === 1);
+    assert.equal(await position.inputValue(), '');
+    const emptyHint = page.locator('.col-done .column-empty');
+    assert.equal(await emptyHint.isVisible(), true);
+    await submit.focus();
+    await page.keyboard.press('Enter');
+    await dialog.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.dataset?.id === 't1');
+    assert.equal(await emptyHint.isVisible(), false);
+    assert.deepEqual(moves, ['/api/move/t1/doing/t2', '/api/move/t1/done', '/api/move/t1/done']);
+    assert.equal((await list()).find(task => task.id === 't1').status, 'done');
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('#done .card')?.dataset.id === 't1');
+    assert.deepEqual(await page.locator('#done .title').allTextContents(), ['Альфа']);
+    assert.equal(await emptyHint.isVisible(), false);
     assert.deepEqual(errors, []);
-    console.log('PASS: keyboard, Escape, exact before-card position, single save, focus, reload, failed POST, narrow viewport');
+    console.log('PASS: keyboard, Escape, exact before-card position, single save, focus, failed save and explicit empty-column retry, reload, narrow viewport');
   } finally {
     await browser.close();
   }

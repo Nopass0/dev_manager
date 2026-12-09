@@ -5,6 +5,7 @@ const message = document.getElementById('message');
 const search = document.getElementById('board-search');
 const searchStatus = document.getElementById('board-search-status');
 let filtering = false;
+let loaded = false;
 let tasks = [];
 let dragged = null;
 let marker = null;
@@ -49,6 +50,13 @@ function filterCards() {
     }
     column.querySelector('.column-count').textContent = filtering
       ? `${shown}/${cards.length}` : String(cards.length);
+    const empty = column.querySelector('.column-empty');
+    empty.hidden = !loaded || shown > 0;
+    if (!empty.hidden) {
+      empty.textContent = cards.length > 0
+        ? 'Нет совпадений в этой колонке.'
+        : 'В колонке пока нет карточек.' + (filtering ? '' : ' Сюда можно переместить карточку.');
+    }
     totalShown += shown;
   }
   searchStatus.textContent = filtering
@@ -264,6 +272,7 @@ async function load(focusId) {
   const response = await fetch('/api/tasks');
   if (!response.ok) throw new Error('load');
   tasks = await response.json();
+  loaded = true;
   render(focusId);
   filterCards();
 }

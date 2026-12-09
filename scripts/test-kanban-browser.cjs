@@ -129,10 +129,36 @@ async function run() {
       await card('t2').scrollIntoViewIfNeeded();
       await page.screenshot({ path: process.env.DM_BOARD_SCROLL_SCREENSHOT });
     }
+    // Drop onto the visible hint itself, not a pre-existing card.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    const hint = page.locator('.col-done .column-empty');
+    await hint.waitFor({ state: 'visible' });
+    const done = page.locator('.col-done');
+    const doneBox = await done.boundingBox();
+    const hintBox = await hint.boundingBox();
+    assert.ok(doneBox && hintBox);
+    if (process.env.DM_BOARD_EMPTY_SCREENSHOT) {
+      await page.screenshot({ path: process.env.DM_BOARD_EMPTY_SCREENSHOT });
+    }
+    const targetPosition = {
+      x: hintBox.x - doneBox.x + hintBox.width / 2,
+      y: hintBox.y - doneBox.y + hintBox.height / 2,
+    };
+    const intoEmpty = page.waitForResponse(response => response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/api/move/t3/done');
+    await card('t3').dragTo(done, { sourcePosition: { x: 16, y: 10 }, targetPosition });
+    assert.equal((await intoEmpty).status(), 200);
+    await order('doing', ['Alpha']);
+    await order('done', ['Gamma']);
+    assert.equal(await hint.isVisible(), false);
+    await page.reload();
+    await order('done', ['Gamma']);
+    assert.equal(await hint.isVisible(), false);
+
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     assert.deepEqual(failures, []);
-    console.log('PASS: real drag, edge scroll with precise drop, reload, stale anchor, simulated save error, UTF-8, narrow viewport');
+    console.log('PASS: real drag, edge scroll, exact drop into an empty column, reload, stale anchor, simulated save error, UTF-8, narrow viewport');
   } finally {
     await browser.close();
   }

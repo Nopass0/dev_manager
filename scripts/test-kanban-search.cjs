@@ -33,6 +33,11 @@ async function run() {
     const visible = page.locator('.card:visible .title');
     const counts = page.locator('.column-count');
     assert.deepEqual(await counts.allTextContents(), countsBefore);
+    const emptyHint = column => page.locator(`.col-${column} .column-empty`);
+    assert.match(await emptyHint('done').textContent(), /Сюда можно переместить/);
+    assert.equal(await emptyHint('todo').isVisible(), false);
+    assert.equal(await emptyHint('doing').isVisible(), false);
+    assert.equal(await emptyHint('done').evaluate(node => getComputedStyle(node).pointerEvents), 'none');
     await search.fill('  CAFE\u0301  ');
     assert.deepEqual(await visible.allTextContents(), ['CAFÉ', 'café task']);
     assert.deepEqual(await counts.allTextContents(), [`1/${size - 1}`, '1/1', '0/0']);
@@ -46,10 +51,17 @@ async function run() {
 
     await search.fill('несуществующая');
     assert.equal(await visible.count(), 0);
+    assert.equal(await emptyHint('todo').textContent(), 'Нет совпадений в этой колонке.');
+    assert.equal(await emptyHint('doing').textContent(), 'Нет совпадений в этой колонке.');
+    assert.equal(await emptyHint('done').textContent(), 'В колонке пока нет карточек.');
+    assert.equal(await emptyHint('todo').isVisible(), true);
+    assert.equal(await emptyHint('done').isVisible(), true);
     assert.match(await page.locator('#board-search-status').textContent(), new RegExp(`Найдено: 0 из ${size}`));
     await search.press('Escape');
     assert.equal(await search.inputValue(), '');
     assert.equal(await visible.count(), size);
+    assert.equal(await emptyHint('todo').isVisible(), false);
+    assert.match(await emptyHint('done').textContent(), /Сюда можно переместить/);
     assert.deepEqual(await counts.allTextContents(), countsBefore);
     assert.equal(await page.locator('.card[draggable=true]').count(), size);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);

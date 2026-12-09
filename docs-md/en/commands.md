@@ -36,13 +36,19 @@ Long boards scroll vertically while dragging near the viewport edge. The highlig
 
 ![Board after dragging through a long column](../../assets/kanban-edge-scroll.png)
 
+An empty column shows a drop hint. Search does not change the saved order. These Chromium captures use disposable cards.
+
+![Empty Done column with a visible drop hint](../../assets/kanban-empty-column.png)
+
+![Mobile results with a separate empty-column hint](../../assets/kanban-search-mobile.png)
+
 ![Mobile board after reordering by the touch handle](../../assets/kanban-touch-reordered.webp)
 
 Use “Move…” to select a destination and exact insertion point with the keyboard. Escape cancels an unsaved choice and returns focus to the trigger. On success, focus returns to the card in its new position. A failed save leaves the list unchanged and keeps the selected destination and error visible.
 
 ![Kanban dialog showing the destination and insertion point](../../assets/kanban-move-dialog.webp)
 
-Search matches card titles case-insensitively and shows visible/total counts. While searching, card moves and deletion are disabled to preserve unambiguous positions. Press Escape in the search field (or clear it) to restore all cards and their saved order without rewriting the board. For the 104-card browser scenario, start a separate empty loopback board on port 19120 and run `node scripts/test-kanban-search.cjs`.
+Search matches card titles case-insensitively and shows visible/total counts. An empty column is marked differently from a column with no matching titles. While searching, card moves and deletion are disabled to preserve unambiguous positions. Press Escape in the search field (or clear it) to restore all cards and their saved order without rewriting the board. For the 104-card browser scenario, start a separate empty loopback board on port 19120 and run `node scripts/test-kanban-search.cjs`.
 For a 1,000-card stress check, start a fresh empty board and set `DM_BOARD_SEARCH_SIZE=1000` before running the script again. It reports median and maximum search handler and DOM time, not frame rate.
 
 

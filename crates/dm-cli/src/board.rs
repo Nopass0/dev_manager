@@ -335,6 +335,8 @@ h1 {{ color:#f97316; margin-bottom:4px; }}
 .board {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }}
 .column {{ background:#1e293b; border-radius:12px; padding:16px; min-height:400px; }}
 .column h2 {{ font-size:13px; text-transform:uppercase; letter-spacing:1px; margin-bottom:12px; }}
+.column-empty {{ border:1px dashed #64748b; border-radius:10px; color:#cbd5e1;
+  padding:12px; font-size:13px; line-height:1.4; pointer-events:none; }}
 .col-todo h2 {{ color:#38bdf8; }}
 .col-doing h2 {{ color:#f59e0b; }}
 .col-done h2 {{ color:#22c55e; }}
@@ -385,9 +387,9 @@ h1 {{ color:#f97316; margin-bottom:4px; }}
 </div>
 <p id="message" role="status" aria-live="polite"></p>
 <div class="board">
-  <div class="column col-todo" data-status="todo"><h2>▢ Todo<span class="column-count">0</span></h2><div id="todo"></div></div>
-  <div class="column col-doing" data-status="doing"><h2>◐ In Progress<span class="column-count">0</span></h2><div id="doing"></div></div>
-  <div class="column col-done" data-status="done"><h2>✓ Done<span class="column-count">0</span></h2><div id="done"></div></div>
+  <div class="column col-todo" data-status="todo"><h2>▢ Todo<span class="column-count">0</span></h2><div id="todo"></div><p class="column-empty" hidden></p></div>
+  <div class="column col-doing" data-status="doing"><h2>◐ In Progress<span class="column-count">0</span></h2><div id="doing"></div><p class="column-empty" hidden></p></div>
+  <div class="column col-done" data-status="done"><h2>✓ Done<span class="column-count">0</span></h2><div id="done"></div><p class="column-empty" hidden></p></div>
 </div>
 <dialog id="move-dialog" aria-labelledby="move-title" aria-describedby="move-subject">
   <form>
