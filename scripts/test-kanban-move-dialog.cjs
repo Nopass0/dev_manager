@@ -50,11 +50,12 @@ async function run() {
     await open();
     await page.keyboard.press('ArrowDown');
     assert.equal(await column.inputValue(), 'doing');
-    // The native select can update its value before dispatching change and rebuilding the positions.
-    await page.waitForFunction(() =>
-      Array.from(document.querySelector('#move-before').options).some(option => option.value === 't2'));
+    // Commit the native selection by leaving the control; Chromium builds may emit
+    // change on blur rather than during ArrowDown.
     await page.keyboard.press('Tab');
     await page.waitForFunction(() => document.activeElement?.id === 'move-before');
+    await page.waitForFunction(() =>
+      Array.from(document.querySelector('#move-before').options).some(option => option.value === 't2'));
     await page.keyboard.press('ArrowDown');
     await page.waitForFunction(() => document.querySelector('#move-before').value === 't2');
     assert.equal(await position.inputValue(), 't2');

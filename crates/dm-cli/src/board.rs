@@ -315,67 +315,18 @@ fn render_html() -> String {
 <html lang="ru"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dev Manager — Kanban</title>
-<style>
-* {{ margin:0; padding:0; box-sizing:border-box; }}
-body {{ font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; padding:20px; }}
-h1 {{ color:#f97316; margin-bottom:4px; }}
-.sub {{ color:#64748b; margin-bottom:20px; font-size:14px; }}
-.add-bar {{ display:flex; gap:8px; margin-bottom:20px; }}
-.add-bar input {{ flex:1; padding:10px 14px; border-radius:8px; border:1px solid #334155; background:#1e293b; color:#e2e8f0; font-size:14px; }}
-.add-bar button {{ padding:10px 20px; border-radius:8px; border:none; background:#f97316; color:#fff; font-weight:600; cursor:pointer; }}
-.add-bar button:hover {{ background:#ea580c; }}
-.search-bar label {{ display:block; margin-bottom:5px; font-weight:600; }}
-.search-bar input {{ width:min(100%,32rem); min-height:44px; padding:8px 12px; border-radius:8px;
-  border:1px solid #64748b; background:#1e293b; color:#e2e8f0; font:inherit; }}
-.search-bar input:focus-visible {{ outline:2px solid #38bdf8; outline-offset:2px; }}
-#board-search-status {{ font-size:13px; color:#cbd5e1; margin-top:6px; }}
-.column-count {{ margin-left:8px; font-variant-numeric:tabular-nums; color:#cbd5e1; }}
-.card[draggable=false] {{ cursor:auto; }}
-.card button:disabled {{ opacity:.65; cursor:not-allowed; }}
-.board {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }}
-.column {{ background:#1e293b; border-radius:12px; padding:16px; min-height:400px; }}
-.column h2 {{ font-size:13px; text-transform:uppercase; letter-spacing:1px; margin-bottom:12px; }}
-.column-empty {{ border:1px dashed #64748b; border-radius:10px; color:#cbd5e1;
-  padding:12px; font-size:13px; line-height:1.4; pointer-events:none; }}
-.col-todo h2 {{ color:#38bdf8; }}
-.col-doing h2 {{ color:#f59e0b; }}
-.col-done h2 {{ color:#22c55e; }}
-.card {{ background:#0f172a; border-radius:8px; padding:12px; margin-bottom:8px; position:relative; border-left:3px solid #334155; cursor:grab; }}
-.card:hover {{ border-left-color:#f97316; }}
-.card.dragging {{ opacity:.4; }}
-.card.drop-before {{ outline:2px solid #38bdf8; outline-offset:2px; }}
-.column.drop-end {{ box-shadow:inset 0 -4px #38bdf8; }}
-#message {{ min-height:1.5rem; margin-bottom:8px; color:#fbbf24; }}
-@media(max-width:650px) {{ .board {{ grid-template-columns:1fr; }} .column {{ min-height:10rem; }} }}
-.card .title {{ font-size:14px; font-weight:500; margin-bottom:8px; overflow-wrap:anywhere; }}
-.card .drag-handle {{ display:none; }}
-@media (any-pointer:coarse) {{
-  .card .title {{ padding-right:44px; min-height:36px; }}
-  .card .drag-handle {{ display:grid; place-items:center; position:absolute; top:3px; right:5px;
-    width:44px; height:44px; border-radius:8px; background:#1e293b; color:#e2e8f0;
-    font-size:22px; touch-action:none; user-select:none; }}
-}}
-.card .actions {{ display:flex; gap:4px; flex-wrap:wrap; }}
-.card button {{ font-size:11px; padding:3px 8px; border-radius:4px; border:1px solid #334155; background:#1e293b; color:#94a3b8; cursor:pointer; }}
-.card button:hover {{ background:#334155; color:#fff; }}
-.card button.del {{ color:#ef4444; }}
-#move-dialog {{ margin:auto; width:min(420px,calc(100% - 32px)); max-height:calc(100% - 32px);
-  overflow:auto; color:#e2e8f0; background:#1e293b; padding:22px;
-  border:1px solid #64748b; border-radius:14px; color-scheme:dark; }}
-#move-dialog::backdrop {{ background:#0f172acc; }}
-#move-dialog h2 {{ font-size:20px; }}
-#move-subject {{ margin:6px 0 16px; color:#cbd5e1; overflow-wrap:anywhere; }}
-#move-dialog label {{ display:block; margin-top:12px; }}
-#move-dialog select, #move-dialog button {{ min-height:44px; padding:6px 10px; border-radius:6px;
-  font:inherit; background:#0f172a; color:#e2e8f0; border:1px solid #64748b; }}
-#move-dialog select {{ display:block; width:100%; max-width:100%; margin-top:4px; }}
-#move-dialog select:focus-visible, #move-dialog button:focus-visible {{ outline:2px solid #38bdf8; outline-offset:2px; }}
-#move-dialog button:disabled {{ opacity:.65; }}
-#move-dialog .move-actions {{ display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; }}
-#move-error {{ min-height:1.5rem; color:#fbbf24; margin:10px 0; overflow-wrap:anywhere; }}
-</style></head><body>
-<h1>📋 Dev Manager Kanban</h1>
-<div class="sub">Локальная доска задач проекта · данные в <code>.dm/board.json</code></div>
+<script>{appearance}</script>
+<style>{style}</style></head><body>
+<header class="board-header">
+  <div>
+    <h1>📋 Dev Manager Kanban</h1>
+    <div class="sub">Локальная доска задач проекта · данные в <code>.dm/board.json</code></div>
+  </div>
+  <div class="theme-preference">
+    <label for="board-theme">Тема</label>
+    <select id="board-theme"><option value="system">Как в системе</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select>
+  </div>
+</header>
 <div class="add-bar">
   <input id="nt" placeholder="Новая задача..." onkeydown="if(event.key==='Enter')add()">
   <button onclick="add()">+ Добавить</button>
@@ -409,6 +360,8 @@ h1 {{ color:#f97316; margin-bottom:4px; }}
 <script>{move_dialog}
 {client}</script>
 </body></html>"#,
+        appearance = include_str!("board/appearance.js"),
+        style = include_str!("board/style.css"),
         move_dialog = include_str!("board/move_dialog.js"),
         client = include_str!("board/client.js")
     )

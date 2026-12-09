@@ -26,6 +26,13 @@ A table of services and their status (`pending/starting/running/stopped/crashed/
 
 ## `dm board`
 
+Use the board’s **Theme** control to follow your system or force Light or Dark. System mode updates live; an explicit preference is remembered by this browser for the same address and port, never in `.dm/board.json`. Button transitions are disabled with reduced motion. Browser check: start `dm board 19127` in a separate empty directory, then run `node scripts/test-kanban-theme.cjs`.
+
+Light and dark themes in Chromium at 390 px:
+
+![Light Kanban theme](../../assets/kanban-theme-light.webp)
+![Dark Kanban theme](../../assets/kanban-theme-dark.webp)
+
 ### Card order
 
 On desktop, drag a card before another card or to the end of a column. The insertion marker previews the target. Use the arrow buttons or destination buttons without dragging. The board shows the new order only after a successful save and keeps the old list on failure. On a touchscreen, drag by the ⠿ handle: swiping on the card body scrolls the page. Cancelling a gesture does not change the board. Editing from multiple server processes is not supported yet.

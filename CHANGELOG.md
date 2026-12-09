@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- Kanban: системная, светлая и тёмная темы; выбор хранится в браузере, а не в файле доски. / Kanban supports system, light, and dark themes without changing board data.
+
 - Предпросмотр `dm lua -e` и `--dry-run` сохраняет целые символы UTF-8 на границе строки.
 
 - В Kanban пустые колонки и колонки без результатов поиска показывают разные подсказки.

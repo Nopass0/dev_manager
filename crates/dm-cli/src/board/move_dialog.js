@@ -11,6 +11,7 @@ function bindMoveDialog({getTasks, move, report}) {
   const cancel = document.getElementById('move-cancel');
   const note = document.getElementById('move-error');
   let session = null;
+  let listedDestination = null;
   let saving = false;
   let focusMoved = false;
 
@@ -21,6 +22,7 @@ function bindMoveDialog({getTasks, move, report}) {
   }
 
   function listPositions() {
+    listedDestination = destination.value;
     before.replaceChildren(new Option('В конец колонки', ''));
     for (const task of getTasks()) {
       if (task.id !== session.task.id && task.status === destination.value) {
@@ -44,17 +46,27 @@ function bindMoveDialog({getTasks, move, report}) {
     destination.focus();
   }
 
-  destination.addEventListener('change', () => {
+  function syncDestination() {
+    // Some browsers dispatch input on a keyboard choice and commit change
+    // only on blur. Rebuild immediately, but do not replace options twice.
+    if (!session || listedDestination === destination.value) return;
     note.textContent = '';
     listPositions();
-  });
-  before.addEventListener('change', () => {
+  }
+  function syncPosition() {
+    if (!session) return;
     note.textContent = '';
     updateSubmit();
-  });
+  }
+  for (const event of ['input', 'change']) {
+    destination.addEventListener(event, syncDestination);
+    before.addEventListener(event, syncPosition);
+  }
   cancel.addEventListener('click', () => { if (!saving) dialog.close(); });
   dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
   dialog.addEventListener('close', () => {
+    // close is queued. A quick keyboard reopen already has a new session.
+    if (dialog.open || !session) return;
     const {task, trigger} = session;
     session = null;
     const restored = [...document.querySelectorAll('.card')].find(card => card.dataset.id === task.id);
