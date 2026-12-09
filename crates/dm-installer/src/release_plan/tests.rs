@@ -114,3 +114,51 @@ fn rejects_missing_foreign_duplicate_or_oversized_assets() {
         Err(PlanError::TooLarge)
     );
 }
+
+#[test]
+fn target_selection_does_not_guess_an_abi_or_an_architecture() {
+    for (triple, expected) in [
+        ("x86_64-pc-windows-msvc", Some(Target::WindowsX64)),
+        ("x86_64-unknown-linux-gnu", Some(Target::LinuxGnuX64)),
+        ("aarch64-apple-darwin", Some(Target::MacArm64)),
+        ("x86_64-unknown-linux-musl", None),
+        ("x86_64-unknown-linux-gnux32", None),
+        ("aarch64-unknown-linux-gnu", None),
+        ("x86_64-pc-windows-gnu", None),
+        ("x86_64-uwp-windows-msvc", None),
+        ("aarch64-pc-windows-msvc", None),
+        ("x86_64-apple-darwin", None),
+        ("x86_64-unknown-freebsd", None),
+    ] {
+        assert_eq!(Target::from_triple(triple), expected);
+    }
+}
+
+#[test]
+fn build_dispatch_matches_cargos_built_in_target() {
+    let actual = Target::current().map(Target::archive);
+    let expected = match env!("DM_INSTALLER_BUILD_TARGET") {
+        "x86_64-unknown-linux-gnu" => Some("dm-x86_64-unknown-linux-gnu.tar.gz"),
+        "x86_64-pc-windows-msvc" => Some("dm-x86_64-pc-windows-msvc.zip"),
+        "aarch64-apple-darwin" => Some("dm-aarch64-apple-darwin.tar.gz"),
+        _ => None,
+    };
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn linux_gnu_release_does_not_fall_back_to_a_legacy_musl_caption() {
+    let mut item = assets();
+    item[0].name = "dm-x86_64-unknown-linux-musl.tar.gz";
+    let expected = Target::LinuxGnuX64.archive();
+    assert_eq!(
+        review("v1.2.0", Target::LinuxGnuX64, &item),
+        Err(PlanError::MissingOrInvalidAsset(expected))
+    );
+    item.push(ReleaseAsset {
+        name: expected,
+        size: 100,
+    });
+    let v = review("v1.2.0", Target::LinuxGnuX64, &item).unwrap();
+    assert_eq!(v.expected_archive_name, expected);
+}

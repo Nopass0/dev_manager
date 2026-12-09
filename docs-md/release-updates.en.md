@@ -16,6 +16,8 @@ against glibc. It is not a musl-compatible artifact. Before publishing a
 Linux archive, verify that its ABI, name and signature agree. The updater
 does not fall back to a different ABI.
 
+The experimental `Target::current()` API selects a package by the running binary’s build target, including its ABI, not by the host OS name. It returns `None` for unsupported combinations and never falls back from GNU to musl or from MSVC to GNU.
+
 Schema 1 requires the repository `Nopass0/dev_manager`, the selected release
 tag and an `archives` list. Each entry contains `name`, `size` and
 `sha256`. Names must match the built-in target list and are unique. Size must

@@ -34,7 +34,7 @@ impl StableVersion {
 }
 
 /// A release build target supported by the policy, not a claim a release exists.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     WindowsX64,
     LinuxGnuX64,
@@ -43,6 +43,33 @@ pub enum Target {
 
 impl Target {
     pub(super) const ALL: [Self; 3] = [Self::WindowsX64, Self::LinuxGnuX64, Self::MacArm64];
+
+    /// Select the release target matching this binary's build configuration.
+    ///
+    /// Returns `None` when OS, architecture or ABI is not supported. This is
+    /// not host probing: under emulation it still follows the binary's target.
+    /// It does not select a fallback ABI or prove an archive is available.
+    ///
+    /// ```
+    /// use dm_installer::release_plan::Target;
+    ///
+    /// match Target::current() {
+    ///     Some(target) => println!("Review updates for {target:?}"),
+    ///     None => println!("Keep the current build"),
+    /// }
+    /// ```
+    pub fn current() -> Option<Self> {
+        Self::from_triple(env!("DM_INSTALLER_BUILD_TARGET"))
+    }
+
+    fn from_triple(triple: &str) -> Option<Self> {
+        match triple {
+            "x86_64-pc-windows-msvc" => Some(Self::WindowsX64),
+            "x86_64-unknown-linux-gnu" => Some(Self::LinuxGnuX64),
+            "aarch64-apple-darwin" => Some(Self::MacArm64),
+            _ => None,
+        }
+    }
 
     pub(super) fn archive(self) -> &'static str {
         match self {
