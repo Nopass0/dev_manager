@@ -10,6 +10,12 @@ verification accepts the original JSON bytes (1 byte to 32 KiB), the raw
 caller. Neither the manifest nor the release can choose its own trust root.
 There is no production key wired into the CLI.
 
+The [inspected Linux CI artifact](https://github.com/Nopass0/dev_manager/actions/runs/48226012643)
+had `musl` in its name, but its ELF requests the GNU loader and links
+against glibc. It is not a musl-compatible artifact. Before publishing a
+Linux archive, verify that its ABI, name and signature agree. The updater
+does not fall back to a different ABI.
+
 Schema 1 requires the repository `Nopass0/dev_manager`, the selected release
 tag and an `archives` list. Each entry contains `name`, `size` and
 `sha256`. Names must match the built-in target list and are unique. Size must

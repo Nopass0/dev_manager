@@ -23,10 +23,10 @@
 //! Требование: `git` должен быть установлен и доступен в PATH.
 //!
 //! ## Возможности
-//! - [`git::run`] — универсальный вызов `git -C <repo> <args>`.
+//! - [`git::run_git`] — универсальный вызов `git -C <repo> <args>`.
 //! - [`git::is_repo`], [`git::has_changes`] — проверки состояния.
 //! - [`commit::commit_all`] — коммит во все/конкретный репозиторий.
-//! - [`push::push`] — пуш каждого репозитория в свой origin.
+//! - [`push::push_all`] — пуш каждого репозитория в свой origin.
 
 pub mod changelog;
 pub mod commit;
