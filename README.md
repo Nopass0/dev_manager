@@ -189,7 +189,7 @@ Full docs: [Lua Scripting Guide](./docs-md/lua-scripting.md)
   each service.
 - 🔍 **Code analysis** — DRY/KISS/duplicates/unused + `dm grep/replace/refs/secrets`,
   `dm gen diagram` (Mermaid from import graph), `dm todo` (TODO/FIXME registry).
-- 📋 **Kanban board** — `dm board` launches a local board on port 11001. Search without disturbing card order. [Move cards by mouse, touch or keyboard](docs-md/en/commands.md#dm-board).
+- 📋 **Kanban board** — `dm board` launches a local board on port 11001. Search without disturbing card order. [Move cards by mouse, touch or keyboard](docs-md/en/commands.md#dm-board). The [legacy-board check](docs-md/en/commands.md#dm-board) tests an existing data file and a rejected save on a disposable copy.
   with drag-and-drop tasks stored in a hashed `.dm/board.json`.
 - 🔔 **Notifications** — webhook (Slack/Telegram/Discord) + desktop **toast**
   (auto-dismiss, not modal message boxes) on crashes/tests/limit breaches.

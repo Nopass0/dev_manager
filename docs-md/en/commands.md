@@ -48,6 +48,8 @@ Search matches card titles case-insensitively and shows visible/total counts. Wh
 
 Browser check: run `dm board 19117` in a new empty temporary directory. With Playwright and Chromium installed, run `node scripts/test-kanban-browser.cjs` from the repository. Run `node scripts/test-kanban-touch.cjs` against a separate empty board for real touch events. For the keyboard dialog, start `dm board 19119` in another empty directory and run `node scripts/test-kanban-move-dialog.cjs`. All three checks create their own cards and refuse a nonempty board.
 
+Legacy storage check: run `node scripts/test-kanban-legacy-board.cjs ./target/debug/dm` after building the CLI (use `target/debug/dm.exe` on Windows). The script launches its own loopback instance and old-format fixture. A real write failure must leave both the UI and original file untouched. A precise retry must preserve IDs, descriptions, tags, priorities and all other card positions after reload. The on-disk checksum format is unchanged and detects accidental corruption; it is not authentication.
+
 ## `dm logs [svc]`
 
 `OUT` is child stdout, `STDERR` is the child diagnostic stream, and `ERR` is a Dev Manager error. A stderr line alone does not imply a failed process; check its exit status.

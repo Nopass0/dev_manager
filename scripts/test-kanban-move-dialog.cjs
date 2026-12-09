@@ -50,8 +50,13 @@ async function run() {
     await open();
     await page.keyboard.press('ArrowDown');
     assert.equal(await column.inputValue(), 'doing');
+    // The native select can update its value before dispatching change and rebuilding the positions.
+    await page.waitForFunction(() =>
+      Array.from(document.querySelector('#move-before').options).some(option => option.value === 't2'));
     await page.keyboard.press('Tab');
+    await page.waitForFunction(() => document.activeElement?.id === 'move-before');
     await page.keyboard.press('ArrowDown');
+    await page.waitForFunction(() => document.querySelector('#move-before').value === 't2');
     assert.equal(await position.inputValue(), 't2');
     if (process.env.DM_BOARD_DIALOG_SCREENSHOT) {
       await page.screenshot({ path: process.env.DM_BOARD_DIALOG_SCREENSHOT });

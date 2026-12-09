@@ -1,0 +1,144 @@
+// Creates its own old-format fixture and launches a local dm; never opens a real project.
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const fs = require('node:fs/promises');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const { setTimeout: sleep } = require('node:timers/promises');
+const { chromium } = require('playwright');
+
+function legacyChecksum(json) {
+  const bytes = Buffer.from(json, 'utf8');
+  const fold = (seed, data) => {
+    for (const byte of data) seed = BigInt.asUintN(64, (seed ^ BigInt(byte)) * 0x100000001b3n);
+    return seed.toString(16).padStart(16, '0');
+  };
+  return fold(0xcbf29ce484222325n, bytes) + fold(0x84222325cbf29ce4n, bytes.reverse());
+}
+
+async function unusedPort() {
+  const server = net.createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const port = server.address().port;
+  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  return port;
+}
+
+async function run(binary) {
+  assert.ok(binary, 'Usage: node scripts/test-kanban-legacy-board.cjs <path-to-dm>');
+  const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'dm-board-legacy-'));
+  const dir = path.join(cwd, '.dm');
+  const board = path.join(dir, 'board.json');
+  let proc;
+  let closed;
+  let browser;
+  let logs = '';
+  try {
+    const port = await unusedPort();
+    const origin = 'http://127.0.0.1:' + port;
+    const row = (id, title, status, description, tags, priority) =>
+      ({ id, title, description, status, tags, priority });
+    const a = row('t8', 'Старый план', 'todo', 'Строка 1\nСтрока 2', ['release', 'язык'], 3);
+    const b = row('t3', 'Beta', 'doing', 'Keep me', ['desktop'], 1);
+    const c = { id: 't11', title: 'Older minimal record' };
+    const z = row('t1', 'Done already', 'done', '', ['archive'], 0);
+    const cWithDefaults = row(c.id, c.title, 'todo', '', [], 0);
+    const normalized = [a, b, cWithDefaults, z];
+    const json = JSON.stringify({ tasks: [a, b, c, z] }, null, 2);
+    const original = legacyChecksum(json) + '\n' + json;
+    await fs.mkdir(dir);
+    await fs.writeFile(board, original, { flag: 'wx' });
+
+    proc = spawn(path.resolve(binary), ['board', String(port)], { cwd, windowsHide: true });
+    closed = new Promise(resolve => proc.once('close', resolve));
+    let childError;
+    proc.on('error', error => { childError = error; });
+    for (const stream of [proc.stdout, proc.stderr]) stream.on('data', chunk => {
+      logs = (logs + chunk).slice(-4000);
+    });
+    const expectedBanner = 'Kanban-доска: http://localhost:' + port;
+    for (let i = 0; i < 100 && !logs.includes(expectedBanner); i++) {
+      if (childError || proc.exitCode !== null) throw childError || new Error('dm exited: ' + logs);
+      await sleep(50);
+    }
+    assert.ok(logs.includes(expectedBanner), 'The child did not bind this loopback port: ' + logs);
+
+    browser = await chromium.launch({ headless: true, executablePath: process.env.DM_CHROMIUM_PATH || undefined });
+    const page = await browser.newPage({ viewport: { width: 1080, height: 760 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const readTasks = async () => {
+      const response = await page.request.get(origin + '/api/tasks');
+      assert.equal(response.status(), 200);
+      return response.json();
+    };
+    await page.goto(origin);
+    await page.locator('#todo [data-id=t8]').waitFor();
+    const order = column => page.locator('#' + column + ' .card').evaluateAll(nodes => nodes.map(n => n.dataset.id));
+    const unchanged = async () => {
+      assert.deepEqual(await order('todo'), ['t8', 't11']);
+      assert.deepEqual(await order('doing'), ['t3']);
+      assert.deepEqual(await readTasks(), normalized);
+      assert.equal(await fs.readFile(board, 'utf8'), original);
+    };
+    await unchanged();
+
+    // Reserve only the disposable process's first staging name so create_new returns a real error.
+    const blocked = path.join(dir, '.board-' + proc.pid + '-0.tmp');
+    await fs.writeFile(blocked, 'do not overwrite', { flag: 'wx' });
+    const button = page.locator('[data-id=t8]').getByRole('button', { name: 'Переместить в Doing' });
+    const move = action => Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.startsWith('/api/move/t8/')),
+      action()
+    ]).then(([response]) => response.status());
+    assert.equal(await move(() => button.click()), 500, 'actual server save was refused');
+    await page.getByRole('status').getByText('Изменение не сохранено.', { exact: false }).waitFor();
+    await unchanged();
+    assert.equal(await fs.readFile(blocked, 'utf8'), 'do not overwrite');
+    await fs.unlink(blocked);
+
+    const doing = page.locator('#doing [data-id=t3]');
+    assert.equal(await move(() => page.locator('[data-id=t8]').dragTo(doing, {
+      sourcePosition: { x: 16, y: 10 },
+      targetPosition: { x: 80, y: 3 },
+    })), 200);
+    await page.locator('#doing [data-id=t8]').waitFor();
+    assert.deepEqual(await order('doing'), ['t8', 't3']);
+    await page.reload();
+    await page.locator('#doing [data-id=t8]').waitFor();
+    assert.deepEqual(await order('doing'), ['t8', 't3']);
+    assert.deepEqual(await order('todo'), ['t11']);
+    assert.deepEqual(await order('done'), ['t1']);
+    const persisted = await readTasks();
+    assert.equal(persisted.length, normalized.length);
+    for (const expected of normalized) {
+      const actual = persisted.find(task => task.id === expected.id);
+      assert.deepEqual(actual, expected.id === a.id ? { ...expected, status: 'doing' } : expected);
+    }
+    const saved = await fs.readFile(board, 'utf8');
+    const newline = saved.indexOf('\n');
+    const contents = saved.slice(newline + 1);
+    assert.equal(saved.slice(0, newline), legacyChecksum(contents));
+    assert.deepEqual(JSON.parse(contents), { tasks: persisted });
+    assert.deepEqual(await fs.readdir(dir), ['board.json']);
+    assert.deepEqual(errors, []);
+    console.log('PASS: legacy data and defaults, actual failed save retains bytes, exact drag on retry, reload and checksum');
+  } finally {
+    try {
+      if (browser) await browser.close();
+    } finally {
+      if (proc) {
+        proc.kill();
+        await closed;
+      }
+      await fs.rm(cwd, { recursive: true, force: true });
+    }
+  }
+}
+
+run(process.argv[2]).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
