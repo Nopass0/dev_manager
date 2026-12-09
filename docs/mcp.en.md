@@ -45,4 +45,6 @@ non-sensitive identifiers, and restart the server to change its snapshot.
 
 ### Discover the current session before using tools
 
+To select marker groups, call `project.markers` with `{"idPrefix":"fix-"}`. The case-sensitive prefix uses 1–32 ASCII bytes from the marker ID alphabet. Omitting it returns all approved markers; no match returns an empty list. Filtering does not enable file or source reads.
+
 Call `project.info` or `tools/list` when connecting. `access.sourceExcerpts` tells whether `code.read` is enabled in this session; `access.markerMetadata` tells whether `project.markers` is available. The independent opt-ins are startup-only. `write`, `execute`, and `network` are all false. The object does not grant permissions or contain the root path.

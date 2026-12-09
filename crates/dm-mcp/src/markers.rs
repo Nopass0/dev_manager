@@ -13,6 +13,14 @@ pub(crate) struct Marker {
     pub line: usize,
 }
 
+pub(crate) fn valid_id(value: &str) -> bool {
+    (1..=32).contains(&value.len())
+        && value.as_bytes()[0].is_ascii_lowercase()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b))
+}
+
 pub(crate) fn parse(
     raw: &[String],
     available: impl Fn(&str, usize) -> bool,
@@ -34,12 +42,7 @@ pub(crate) fn parse(
         }
         let (id, target) = arg.split_once(':').ok_or_else(invalid)?;
         let (path, number) = target.rsplit_once(':').ok_or_else(invalid)?;
-        let valid_id = (1..=32).contains(&id.len())
-            && id.as_bytes()[0].is_ascii_lowercase()
-            && id
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b));
-        if !valid_id
+        if !valid_id(id)
             || path.is_empty()
             || path.len() > 256
             || number.starts_with('0')

@@ -304,4 +304,36 @@ fn startup_markers_expose_only_metadata_and_are_opt_in() {
     assert_eq!(replies[3]["result"]["isError"], true);
     assert_eq!(replies[4]["error"]["code"], -32602);
     assert!(!replies[2].to_string().contains("trusted synthetic sample"));
+
+    let prefixes = [
+        json!({"idPrefix":"a"}),
+        json!({"idPrefix":"missing"}),
+        json!({"idPrefix":""}),
+        json!({"idPrefix":"../a"}),
+        json!({"idPrefix":null}),
+        json!({"idPrefix":"a","path":"sample.rs"}),
+        json!({"idPrefix":"a".repeat(33)}),
+        json!({"idPrefix":"A"}),
+    ];
+    let mut requests = vec![
+        begin(),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+    ];
+    for (i, arguments) in prefixes.iter().enumerate() {
+        requests.push(request(
+            u32::try_from(i).unwrap() + 10,
+            "tools/call",
+            json!({"name":"project.markers","arguments":arguments}),
+        ));
+    }
+    let filtered = drive(&project, &requests);
+    assert_eq!(
+        filtered[1]["result"]["structuredContent"],
+        json!({"markers":[{"id":"a","path":"sample.rs","line":1}]})
+    );
+    assert_eq!(
+        filtered[2]["result"]["structuredContent"],
+        json!({"markers":[]})
+    );
+    assert!(filtered[3..].iter().all(|r| r["result"]["isError"] == true));
 }

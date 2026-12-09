@@ -1,6 +1,6 @@
 //! MCP 2025-11-25 stdio transport and JSON-RPC state machine.
 
-use crate::ProjectSnapshot;
+use crate::{ProjectSnapshot, markers};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Write};
@@ -175,8 +175,10 @@ fn dispatch(
             }
             if !project.markers().is_empty() {
                 tools.push(json!({"name":"project.markers","title":"Project markers",
-                    "description":"List local startup markers by ID, selected path and one-based line. No source content.",
-                    "inputSchema":{"type":"object","properties":{},"additionalProperties":false},
+                    "description":"List local startup markers by ID, optionally filtered by a case-sensitive ID prefix. No source content.",
+                    "inputSchema":{"type":"object","properties":{
+                        "idPrefix":{"type":"string","minLength":1,"maxLength":32,"pattern":"^[a-z][a-z0-9_-]*$"}
+                    },"additionalProperties":false},
                     "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}));
             }
             ok(json!({"tools":tools}))
@@ -225,10 +227,24 @@ fn dispatch(
                     }
                 }
                 Some("project.markers") if !project.markers().is_empty() => {
-                    if args.as_object().is_some_and(|m| m.is_empty()) {
-                        tool_result(json!({"markers": project.markers()}))
-                    } else {
-                        tool_error("project.markers takes no arguments.")
+                    match args.as_object() {
+                        Some(fields) if fields.is_empty() => {
+                            tool_result(json!({"markers": project.markers()}))
+                        }
+                        Some(fields) if fields.len() == 1 => {
+                            match fields.get("idPrefix").and_then(Value::as_str) {
+                                Some(prefix) if markers::valid_id(prefix) => {
+                                    let selected: Vec<_> = project
+                                        .markers()
+                                        .iter()
+                                        .filter(|marker| marker.id.starts_with(prefix))
+                                        .collect();
+                                    tool_result(json!({"markers": selected}))
+                                }
+                                _ => tool_error("Use an ASCII marker ID prefix of 1–32 bytes."),
+                            }
+                        }
+                        _ => tool_error("Only idPrefix is accepted for project.markers."),
                     }
                 }
                 Some("project.info") => tool_error("project.info takes no arguments."),
