@@ -57,11 +57,12 @@ function bindMoveDialog({getTasks, move, report}) {
   dialog.addEventListener('close', () => {
     const {task, trigger} = session;
     session = null;
+    const restored = [...document.querySelectorAll('.card')].find(card => card.dataset.id === task.id);
     if (focusMoved) {
-      const restored = [...document.querySelectorAll('.card')].find(card => card.dataset.id === task.id);
-      (restored || (trigger.isConnected ? trigger : document.getElementById('nt'))).focus();
-    } else if (trigger.isConnected) {
-      trigger.focus();
+      (restored || document.getElementById('nt')).focus();
+    } else {
+      const replacement = restored?.querySelector('[aria-label="Переместить в выбранную позицию"]');
+      (trigger.isConnected ? trigger : replacement || document.getElementById('nt')).focus();
     }
   });
 
@@ -75,9 +76,22 @@ function bindMoveDialog({getTasks, move, report}) {
     destination.disabled = before.disabled = cancel.disabled = true;
     updateSubmit();
     note.textContent = 'Сохраняем…';
+    let refreshed = false;
+    const onConflict = () => {
+      const current = getTasks().find(task => task.id === item);
+      if (!current) {
+        dialog.close();
+        return;
+      }
+      session.task = current;
+      session.initialBefore = cardNext(getTasks().filter(task => task.status === current.status), item);
+      subject.textContent = current.title;
+      listPositions();
+      refreshed = true;
+    };
     try {
-      // Leave the dialog open on failure to preserve the choice and announce the error.
-      if (await move(item, where, anchor)) {
+      // Preserve the choice on ordinary save errors. Rebuild stale positions only after a 409 and a read.
+      if (await move(item, where, anchor, onConflict)) {
         focusMoved = true;
         dialog.close();
       } else {
@@ -88,7 +102,7 @@ function bindMoveDialog({getTasks, move, report}) {
       destination.disabled = before.disabled = cancel.disabled = false;
       if (session) {
         updateSubmit();
-        if (dialog.open) submit.focus();
+        if (dialog.open) (refreshed ? before : submit).focus();
       }
     }
   });

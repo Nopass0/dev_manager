@@ -50,6 +50,10 @@ Browser check: run `dm board 19117` in a new empty temporary directory. With Pla
 
 Legacy storage check: run `node scripts/test-kanban-legacy-board.cjs ./target/debug/dm` after building the CLI (use `target/debug/dm.exe` on Windows). The script launches its own loopback instance and old-format fixture. A real write failure must leave both the UI and original file untouched. A precise retry must preserve IDs, descriptions, tags, priorities and all other card positions after reload. The on-disk checksum format is unchanged and detects accidental corruption; it is not authentication.
 
+If another tab changes the selected card position, a conflict reloads the board contents without retrying the write. The move dialog lists updated positions and focuses the position control; choose again or press Escape. Run `node scripts/test-kanban-two-tabs.cjs` against a fresh board on port 19121.
+
+![Kanban move conflict after refreshing the current positions](../../assets/kanban-two-tabs-conflict.webp)
+
 ## `dm logs [svc]`
 
 `OUT` is child stdout, `STDERR` is the child diagnostic stream, and `ERR` is a Dev Manager error. A stderr line alone does not imply a failed process; check its exit status.

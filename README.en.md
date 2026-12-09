@@ -187,4 +187,4 @@ subsystems, 52 unit tests (`cargo test --workspace`).
 
 [MIT](./LICENSE)
 
-**Local Kanban:** Search card titles without changing their order. Choose the exact destination and position with your keyboard or by dragging. [`dm board`](docs-md/en/commands.md#dm-board). The [legacy-board check](docs-md/en/commands.md#dm-board) verifies old data and a rejected save on a disposable copy.
+**Local Kanban:** Search card titles without changing their order. Choose the exact destination and position with your keyboard or by dragging. [`dm board`](docs-md/en/commands.md#dm-board). The [legacy-board check](docs-md/en/commands.md#dm-board) verifies old data and a rejected save on a disposable copy. The board refreshes on a stale move without retrying it.

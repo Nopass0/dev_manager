@@ -15,7 +15,7 @@ let touchDrag = null;
 const TOUCH_START_DISTANCE = 8;
 const openMoveDialog = bindMoveDialog({
   getTasks: () => tasks,
-  move: (id, where, before) => move(id, where, before),
+  move: (id, where, before, onConflict) => move(id, where, before, onConflict),
   report: () => message.textContent,
 });
 
@@ -268,16 +268,25 @@ async function load(focusId) {
   filterCards();
 }
 
-async function mutate(path, focusId) {
+async function mutate(path, focusId, onConflict) {
   if (busy) return false;
   busy = true;
   message.textContent = '';
   try {
     const response = await fetch(path, {method: 'POST'});
     if (!response.ok) {
-      message.textContent = response.status === 409
-        ? 'Позиция уже изменилась. Обновите доску и повторите.'
-        : 'Изменение не сохранено. Доска оставлена без изменений.';
+      if (response.status === 409) {
+        // Obtain current state without retrying a write the user chose against old data.
+        try {
+          await load(focusId);
+          if (onConflict) onConflict();
+          message.textContent = 'Позиция уже изменилась. Доска обновлена. Выберите место заново.';
+        } catch {
+          message.textContent = 'Позиция уже изменилась, но доска не обновилась. Перезагрузите страницу.';
+        }
+      } else {
+        message.textContent = 'Изменение не сохранено. Доска оставлена без изменений.';
+      }
       return false;
     }
     try {
@@ -294,9 +303,9 @@ async function mutate(path, focusId) {
   }
 }
 
-function move(id, status, before) {
+function move(id, status, before, onConflict) {
   const url = '/api/move/' + encodeURIComponent(id) + '/' + status;
-  return mutate(before ? url + '/' + encodeURIComponent(before) : url, id);
+  return mutate(before ? url + '/' + encodeURIComponent(before) : url, id, onConflict);
 }
 
 async function add() {
