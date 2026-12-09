@@ -12,7 +12,7 @@ use crate::logs::{LogLevel, LogLine};
 use dm_core::DmResult;
 use std::path::Path;
 use std::process::Stdio;
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -202,26 +202,30 @@ impl Drop for ManagedProcess {
 
 /// Построчно читает `stream` и отправляет [`LogLine`] в канал.
 ///
-/// `R` — любой `tokio::io::AsyncBufRead` (например, `BufReader<ChildStdout>`).
-async fn read_lines<R: AsyncBufReadExt + Unpin>(
+/// `stream` может содержать вывод не в UTF-8. Отдельные некорректные
+/// последовательности заменяются на U+FFFD, следующие строки не теряются.
+/// Пустые строки по-прежнему не передаются. Уровень потока и код выхода
+/// процесса не зависят от декодирования.
+async fn read_lines<R: AsyncBufRead + Unpin>(
     stream: R,
     service: &str,
     level: LogLevel,
     tx: mpsc::UnboundedSender<LogLine>,
 ) {
     let mut reader = stream;
-    let mut buf = String::new();
+    let mut buf = Vec::new();
     loop {
         buf.clear();
-        match reader.read_line(&mut buf).await {
+        match reader.read_until(b'\n', &mut buf).await {
             Ok(0) => break, // EOF
             Ok(_) => {
-                let line = buf.trim_end_matches(['\n', '\r']).to_string();
+                let line = String::from_utf8_lossy(&buf);
+                let line = line.trim_end_matches(['\n', '\r']);
                 if line.is_empty() {
                     continue;
                 }
                 if tx
-                    .send(LogLine::new(service.to_string(), level, line))
+                    .send(LogLine::new(service.to_string(), level, line.to_owned()))
                     .is_err()
                 {
                     break; // получатель закрыт — выходим
@@ -303,6 +307,70 @@ mod tests {
         assert_eq!(diagnostic, Some(LogLevel::Stderr));
         assert_eq!(LogLevel::Stderr.label(), "STDERR");
         assert_eq!(LogLevel::Error.label(), "ERR");
+    }
+
+    #[test]
+    fn child_mixed_encoding_fixture() {
+        if std::env::var_os("DM_TEST_MIXED_LOG_ENCODING").is_none() {
+            return;
+        }
+        use std::io::Write;
+
+        std::io::stdout()
+            .lock()
+            .write_all(b"\ndm-mixed-out-before\r\ndm-mixed-out-\xff\r\n\n")
+            .unwrap();
+        std::io::stdout()
+            .lock()
+            .write_all("dm-mixed-out-после\n".as_bytes())
+            .unwrap();
+        std::io::stderr()
+            .lock()
+            .write_all(b"dm-mixed-err-before\ndm-mixed-err-\xfe\ndm-mixed-err-tail")
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn mixed_bytes_do_not_stop_reading_child_logs() {
+        let executable = std::env::current_exe().unwrap();
+        let command = format!(
+            "\"{}\" --exact process::tests::child_mixed_encoding_fixture --nocapture",
+            executable.display()
+        );
+        let cwd = std::env::current_dir().unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut child = ManagedProcess::spawn(
+            "mixed",
+            &command,
+            &cwd,
+            &[("DM_TEST_MIXED_LOG_ENCODING".into(), "1".into())],
+            tx,
+        )
+        .await
+        .unwrap();
+        assert!(child.wait_exit().await.unwrap().success());
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        while let Some(line) = rx.recv().await {
+            if line.text.starts_with("dm-mixed-out-") {
+                assert_eq!(line.level, LogLevel::Info);
+                stdout.push(line.text);
+            } else if line.text.starts_with("dm-mixed-err-") {
+                assert_eq!(line.level, LogLevel::Stderr);
+                stderr.push(line.text);
+            }
+        }
+        assert_eq!(
+            stdout,
+            [
+                "dm-mixed-out-before",
+                "dm-mixed-out-�",
+                "dm-mixed-out-после"
+            ]
+        );
+        assert_eq!(
+            stderr,
+            ["dm-mixed-err-before", "dm-mixed-err-�", "dm-mixed-err-tail"]
+        );
     }
 
     #[test]

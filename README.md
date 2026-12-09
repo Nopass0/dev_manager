@@ -170,7 +170,7 @@ Full docs: [Lua Scripting Guide](./docs-md/lua-scripting.md)
   (`order`) and delays (`delay_ms`), guaranteed recursive kill of the entire
   process subtree on stop/restart. **Memory limits** (`resources.memory_mb`)
   with monitoring: notify or kill on exceed.
-- 📜 **Unified log console** — colored `[service]` prefixes, `OUT/ERR/SYS` levels.
+- 📜 **Unified log console** — colored `[service]` prefixes; `STDERR` identifies a stream, not a Dev Manager error (`ERR`). Malformed UTF-8 is shown as `�` without stopping the stream.
 - 🧬 **Flexible config** — inheritance (`extends`), environments
   (`dm.<env>.yaml` + `--env`/`DM_ENV`), `{{var}}`/`${VAR}` interpolation, global
   `defaults:`, profiles, tags, `only_on:` environment filter.
