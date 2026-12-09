@@ -1,6 +1,6 @@
 //! Offline verification of bounded official-release metadata, not installation.
 
-use crate::release_plan::{MAX_ARCHIVE_BYTES, MAX_MANIFEST_BYTES, ManifestReview};
+use crate::release_plan::{MAX_ARCHIVE_BYTES, MAX_MANIFEST_BYTES, ManifestReview, Target};
 use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::Deserialize;
 use thiserror::Error;
@@ -42,11 +42,19 @@ struct Archive {
 /// have not been verified. This value does not authorize installation.
 #[derive(Debug, PartialEq, Eq)]
 pub struct VerifiedArchive {
+    target: Target,
     size: u64,
     sha256: [u8; 32],
 }
 
 impl VerifiedArchive {
+    /// Return the exact build target named by the signed archive entry.
+    ///
+    /// This is metadata, not proof that the executable matches its label.
+    pub fn target(&self) -> Target {
+        self.target
+    }
+
     /// Return the byte length that a subsequent archive verifier must enforce.
     pub fn size(&self) -> u64 {
         self.size
@@ -114,11 +122,11 @@ pub fn verify_manifest(
     let mut seen = [false; 3];
     let mut selected = None;
     for archive in manifest.archives {
-        let target = crate::release_plan::Target::ALL
+        let index = Target::ALL
             .iter()
             .position(|target| target.archive() == archive.name)
             .ok_or(ManifestError::InvalidManifest)?;
-        if std::mem::replace(&mut seen[target], true)
+        if std::mem::replace(&mut seen[index], true)
             || archive.size == 0
             || archive.size > MAX_ARCHIVE_BYTES
         {
@@ -130,6 +138,7 @@ pub fn verify_manifest(
                 return Err(ManifestError::UnexpectedRelease);
             }
             selected = Some(VerifiedArchive {
+                target: Target::ALL[index],
                 size: archive.size,
                 sha256,
             });

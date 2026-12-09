@@ -6,6 +6,7 @@ use std::io::{self, Read};
 use ring::digest::{Context, SHA256};
 use thiserror::Error;
 
+use crate::release_plan::Target;
 use crate::signed_manifest::VerifiedArchive;
 
 const BLOCK: usize = 16 * 1024;
@@ -85,6 +86,7 @@ fn verify_blocks(
 /// It cannot be constructed without matching the signed size and digest.
 /// It does not imply that the archive format or its contents are valid.
 pub struct VerifiedPayload {
+    target: Target,
     bytes: Vec<u8>,
 }
 
@@ -103,7 +105,10 @@ impl VerifiedPayload {
     /// a slice, so this method does not perform I/O.
     pub fn verify(description: &VerifiedArchive, bytes: Vec<u8>) -> Result<Self, ArchiveError> {
         verify_archive_bytes(description, &mut bytes.as_slice())?;
-        Ok(Self { bytes })
+        Ok(Self {
+            target: description.target(),
+            bytes,
+        })
     }
 
     /// Read a signed archive directly into an owned immutable payload.
@@ -144,7 +149,19 @@ impl VerifiedPayload {
             bytes.extend_from_slice(block);
             Ok(())
         })?;
-        Ok(Self { bytes })
+        Ok(Self {
+            target: description.target(),
+            bytes,
+        })
+    }
+
+    /// Return the signed build-target label that traveled with these bytes.
+    ///
+    /// Package inspection can use this label to choose the expected format
+    /// without accepting a separate target argument. It still has to inspect
+    /// the archive and confirm the executable's format and architecture.
+    pub fn target(&self) -> Target {
+        self.target
     }
 
     /// Borrow the exact verified archive bytes. The caller cannot mutate them.

@@ -1,5 +1,5 @@
 use super::*;
-use crate::release_plan::{ReleaseAsset, ReleaseMetadata, Target, plan_manifest_review};
+use crate::release_plan::{ReleaseAsset, ReleaseMetadata, plan_manifest_review};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::{Value, json};
 
@@ -270,4 +270,63 @@ fn checks_signed_archive_across_chunks_and_rejects_modified_bytes() {
         matches!(verify_archive_bytes(&description, &mut data.as_slice().chain(CannotConfirmEof)),
                      Err(ArchiveError::Read(err)) if err.kind() == io::ErrorKind::BrokenPipe)
     );
+}
+
+#[test]
+fn retains_the_selected_signed_target_for_either_payload_constructor() {
+    use crate::archive_check::VerifiedPayload;
+    use ring::digest::{SHA256, digest};
+
+    // Deliberately use the same bytes for every entry: comparing hashes
+    // alone cannot recover which target the release planner selected.
+    let data = b"fixture, not a binary";
+    let hash: String = digest(&SHA256, data)
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut assets = vec![
+        ReleaseAsset {
+            name: "dm-release-manifest.json",
+            size: 256,
+        },
+        ReleaseAsset {
+            name: "dm-release-manifest.json.sig",
+            size: 64,
+        },
+    ];
+    assets.extend(Target::ALL.map(|target| ReleaseAsset {
+        name: target.archive(),
+        size: data.len() as u64,
+    }));
+    let mut document = manifest();
+    document["archives"] = json!(Target::ALL.map(|target| json!({
+        "name": target.archive(), "size": data.len(), "sha256": hash
+    })));
+    let json = serde_json::to_vec(&document).unwrap();
+    let signing = fixture_key(7);
+    let key = signing.public_key().as_ref().try_into().unwrap();
+    let sig = signing.sign(&json);
+    for target in Target::ALL {
+        let review = plan_manifest_review(
+            "0.8.0",
+            target,
+            &ReleaseMetadata {
+                tag: "v0.9.0",
+                draft: false,
+                prerelease: false,
+                assets: &assets,
+            },
+        )
+        .unwrap();
+        let description = verify_manifest(&review, key, &json, sig.as_ref()).unwrap();
+        assert_eq!(description.target(), target);
+        for payload in [
+            VerifiedPayload::verify(&description, data.to_vec()).unwrap(),
+            VerifiedPayload::from_reader(&description, &mut data.as_slice()).unwrap(),
+        ] {
+            assert_eq!(payload.target(), target);
+            assert_eq!(payload.bytes(), data);
+        }
+    }
 }
