@@ -42,6 +42,10 @@ Use “Move…” to select a destination and exact insertion point with the key
 
 ![Kanban dialog showing the destination and insertion point](../../assets/kanban-move-dialog.webp)
 
+Search matches card titles case-insensitively and shows visible/total counts. While searching, card moves and deletion are disabled to preserve unambiguous positions. Press Escape in the search field (or clear it) to restore all cards and their saved order without rewriting the board. For the 104-card browser scenario, start a separate empty loopback board on port 19120 and run `node scripts/test-kanban-search.cjs`.
+
+![Real Chromium screenshot: two filtered results out of 104 cards at 390 px](../../assets/kanban-search-mobile.webp)
+
 Browser check: run `dm board 19117` in a new empty temporary directory. With Playwright and Chromium installed, run `node scripts/test-kanban-browser.cjs` from the repository. Run `node scripts/test-kanban-touch.cjs` against a separate empty board for real touch events. For the keyboard dialog, start `dm board 19119` in another empty directory and run `node scripts/test-kanban-move-dialog.cjs`. All three checks create their own cards and refuse a nonempty board.
 
 ## `dm logs [svc]`

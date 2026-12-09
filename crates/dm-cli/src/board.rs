@@ -324,7 +324,15 @@ h1 {{ color:#f97316; margin-bottom:4px; }}
 .add-bar input {{ flex:1; padding:10px 14px; border-radius:8px; border:1px solid #334155; background:#1e293b; color:#e2e8f0; font-size:14px; }}
 .add-bar button {{ padding:10px 20px; border-radius:8px; border:none; background:#f97316; color:#fff; font-weight:600; cursor:pointer; }}
 .add-bar button:hover {{ background:#ea580c; }}
-.board {{ display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }}
+.search-bar label {{ display:block; margin-bottom:5px; font-weight:600; }}
+.search-bar input {{ width:min(100%,32rem); min-height:44px; padding:8px 12px; border-radius:8px;
+  border:1px solid #64748b; background:#1e293b; color:#e2e8f0; font:inherit; }}
+.search-bar input:focus-visible {{ outline:2px solid #38bdf8; outline-offset:2px; }}
+#board-search-status {{ font-size:13px; color:#cbd5e1; margin-top:6px; }}
+.column-count {{ margin-left:8px; font-variant-numeric:tabular-nums; color:#cbd5e1; }}
+.card[draggable=false] {{ cursor:auto; }}
+.card button:disabled {{ opacity:.65; cursor:not-allowed; }}
+.board {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }}
 .column {{ background:#1e293b; border-radius:12px; padding:16px; min-height:400px; }}
 .column h2 {{ font-size:13px; text-transform:uppercase; letter-spacing:1px; margin-bottom:12px; }}
 .col-todo h2 {{ color:#38bdf8; }}
@@ -337,7 +345,7 @@ h1 {{ color:#f97316; margin-bottom:4px; }}
 .column.drop-end {{ box-shadow:inset 0 -4px #38bdf8; }}
 #message {{ min-height:1.5rem; margin-bottom:8px; color:#fbbf24; }}
 @media(max-width:650px) {{ .board {{ grid-template-columns:1fr; }} .column {{ min-height:10rem; }} }}
-.card .title {{ font-size:14px; font-weight:500; margin-bottom:8px; }}
+.card .title {{ font-size:14px; font-weight:500; margin-bottom:8px; overflow-wrap:anywhere; }}
 .card .drag-handle {{ display:none; }}
 @media (any-pointer:coarse) {{
   .card .title {{ padding-right:44px; min-height:36px; }}
@@ -370,11 +378,16 @@ h1 {{ color:#f97316; margin-bottom:4px; }}
   <input id="nt" placeholder="Новая задача..." onkeydown="if(event.key==='Enter')add()">
   <button onclick="add()">+ Добавить</button>
 </div>
+<div class="search-bar">
+  <label for="board-search">Поиск по названиям</label>
+  <input id="board-search" type="search" autocomplete="off" placeholder="Например: выпуск">
+  <p id="board-search-status" role="status" aria-live="polite"></p>
+</div>
 <p id="message" role="status" aria-live="polite"></p>
 <div class="board">
-  <div class="column col-todo" data-status="todo"><h2>▢ Todo</h2><div id="todo"></div></div>
-  <div class="column col-doing" data-status="doing"><h2>◐ In Progress</h2><div id="doing"></div></div>
-  <div class="column col-done" data-status="done"><h2>✓ Done</h2><div id="done"></div></div>
+  <div class="column col-todo" data-status="todo"><h2>▢ Todo<span class="column-count">0</span></h2><div id="todo"></div></div>
+  <div class="column col-doing" data-status="doing"><h2>◐ In Progress<span class="column-count">0</span></h2><div id="doing"></div></div>
+  <div class="column col-done" data-status="done"><h2>✓ Done<span class="column-count">0</span></h2><div id="done"></div></div>
 </div>
 <dialog id="move-dialog" aria-labelledby="move-title" aria-describedby="move-subject">
   <form>

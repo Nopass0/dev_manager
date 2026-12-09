@@ -69,10 +69,15 @@ async function run() {
     await order('todo', ['Beta', 'Alpha']);
 
     // Drag across columns; commit exactly the marker that was shown.
+    // Scroll before the gesture to frame both real touch targets, rather
+    // than depending on the height of controls above the board.
+    target = await bounds(card('t3'));
+    await page.evaluate(y => window.scrollBy({top: Math.max(0, y - innerHeight + 90),
+      behavior: 'instant'}), target.y);
     start = center(await bounds(grip('t1')));
     target = await bounds(card('t3'));
     const across = point(target.x + 50, target.y + 4);
-    assert.ok(across.y > 0 && across.y < 650);
+    assert.ok(start.y > 0 && start.y < 650 && across.y > 0 && across.y < 650);
     const moved = page.waitForResponse(r => new URL(r.url()).pathname === '/api/move/t1/doing/t3');
     await act('touchStart', start);
     await act('touchMove', across);

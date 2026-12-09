@@ -2,6 +2,9 @@
 
 const columns = [...document.querySelectorAll('.column')];
 const message = document.getElementById('message');
+const search = document.getElementById('board-search');
+const searchStatus = document.getElementById('board-search-status');
+let filtering = false;
 let tasks = [];
 let dragged = null;
 let marker = null;
@@ -30,6 +33,29 @@ function cardAction(text, title, callback) {
   return button;
 }
 
+// Filtering only hides live rows: persisted data and DOM order stay unchanged.
+function filterCards() {
+  const query = search.value.trim().normalize('NFC').toLowerCase();
+  filtering = query.length !== 0;
+  let totalShown = 0;
+  for (const column of columns) {
+    const cards = column.querySelectorAll('.card');
+    let shown = 0;
+    for (const card of cards) {
+      card.hidden = !card.dataset.titleKey.includes(query);
+      card.draggable = !filtering;
+      for (const button of card.querySelectorAll('button')) button.disabled = filtering;
+      if (!card.hidden) shown++;
+    }
+    column.querySelector('.column-count').textContent = filtering
+      ? `${shown}/${cards.length}` : String(cards.length);
+    totalShown += shown;
+  }
+  searchStatus.textContent = filtering
+    ? `Найдено: ${totalShown} из ${tasks.length}. Очистите поиск, чтобы перемещать или удалять карточки.`
+    : '';
+}
+
 function render(focusId) {
   for (const column of columns) {
     const status = column.dataset.status;
@@ -40,6 +66,7 @@ function render(focusId) {
       const card = document.createElement('article');
       card.className = 'card';
       card.dataset.id = task.id;
+      card.dataset.titleKey = task.title.normalize('NFC').toLowerCase();
       card.draggable = true;
       card.tabIndex = 0;
 
@@ -68,11 +95,11 @@ function render(focusId) {
       list.append(card);
 
       card.addEventListener('pointerdown', event => {
-        card.draggable = event.pointerType !== 'touch'
+        card.draggable = !filtering && event.pointerType !== 'touch'
           && !(event.target instanceof Element && event.target.closest('button'));
       });
       card.addEventListener('dragstart', event => {
-        if (busy || touchDrag || !event.dataTransfer) return event.preventDefault();
+        if (filtering || busy || touchDrag || !event.dataTransfer) return event.preventDefault();
         dragged = card;
         card.classList.add('dragging');
         event.dataTransfer.effectAllowed = 'move';
@@ -114,7 +141,7 @@ function finishTouchDrag() {
 
 function bindTouchHandle(handle, card) {
   handle.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'touch' || !event.isPrimary || busy || dragged || touchDrag) return;
+    if (filtering || event.pointerType !== 'touch' || !event.isPrimary || busy || dragged || touchDrag) return;
     handle.setPointerCapture(event.pointerId);
     touchDrag = {handle, card, pointerId: event.pointerId, x: event.clientX, y: event.clientY};
   });
@@ -199,7 +226,7 @@ function dragScroll() {
 
 for (const column of columns) {
   column.addEventListener('dragover', event => {
-    if (!dragged || busy || !event.dataTransfer) return;
+    if (filtering || !dragged || busy || !event.dataTransfer) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
     showMarker(column, event.clientY);
@@ -207,7 +234,7 @@ for (const column of columns) {
     if (!scrollFrame) scrollFrame = requestAnimationFrame(dragScroll);
   });
   column.addEventListener('drop', event => {
-    if (!dragged || busy) return;
+    if (filtering || !dragged || busy) return;
     event.preventDefault();
     const id = dragged.dataset.id;
     // Commit the insertion position the user actually saw. Browser
@@ -238,6 +265,7 @@ async function load(focusId) {
   if (!response.ok) throw new Error('load');
   tasks = await response.json();
   render(focusId);
+  filterCards();
 }
 
 async function mutate(path, focusId) {
@@ -276,5 +304,19 @@ async function add() {
   const title = input.value.trim();
   if (title && await mutate('/api/add/' + encodeURIComponent(title))) input.value = '';
 }
+
+search.addEventListener('input', () => {
+  finishTouchDrag();
+  stopDragScroll();
+  clearMarker();
+  filterCards();
+});
+search.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && search.value) {
+    event.preventDefault();
+    search.value = '';
+    filterCards();
+  }
+});
 
 load().catch(() => { message.textContent = 'Не удалось загрузить доску. Проверьте файл проекта.'; });
