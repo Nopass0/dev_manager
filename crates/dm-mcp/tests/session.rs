@@ -337,3 +337,56 @@ fn startup_markers_expose_only_metadata_and_are_opt_in() {
     );
     assert!(filtered[3..].iter().all(|r| r["result"]["isError"] == true));
 }
+
+#[test]
+fn exact_marker_selection_does_not_return_longer_ids_or_source_text() {
+    let tmp = Temp::new();
+    fs::write(tmp.0.join("sample.rs"), "first\r\nsecond\r\n").unwrap();
+    let project = ProjectSnapshot::open(&tmp.0, &["sample.rs".into()])
+        .unwrap()
+        .with_markers(&["a:sample.rs:1".into(), "a-long:sample.rs:2".into()])
+        .unwrap();
+    let mut requests = vec![
+        begin(),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        request(2, "tools/list", json!({})),
+    ];
+    for (i, arguments) in [
+        json!({"id":"a"}),
+        json!({"idPrefix":"a"}),
+        json!({"id":"missing"}),
+        json!({"id":"a","idPrefix":"a"}),
+        json!({"id":null}),
+        json!({"id":"A"}),
+        json!({"id":"a".repeat(33)}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        requests.push(request(
+            u32::try_from(i).unwrap() + 3,
+            "tools/call",
+            json!({"name":"project.markers","arguments":arguments}),
+        ));
+    }
+    let replies = drive(&project, &requests);
+    let schema = &replies[1]["result"]["tools"][2]["inputSchema"];
+    assert_eq!(schema["maxProperties"], 1);
+    assert_eq!(schema["properties"]["id"]["maxLength"], 32);
+    assert_eq!(
+        replies[2]["result"]["structuredContent"],
+        json!({"markers":[{"id":"a","path":"sample.rs","line":1}]})
+    );
+    assert_eq!(
+        replies[3]["result"]["structuredContent"],
+        json!({"markers":[
+            {"id":"a","path":"sample.rs","line":1},
+            {"id":"a-long","path":"sample.rs","line":2}
+        ]})
+    );
+    assert_eq!(
+        replies[4]["result"]["structuredContent"],
+        json!({"markers":[]})
+    );
+    assert!(replies[5..].iter().all(|r| r["result"]["isError"] == true));
+}

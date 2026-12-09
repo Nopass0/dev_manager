@@ -90,7 +90,8 @@ async def check(binary: Path) -> None:
         opted_into_markers = StdioServerParameters(
             command=str(binary),
             args=[*process.args, "--marker", "z:src/fixture.rs:2",
-                  "--marker", "a:src/fixture.rs:1"],
+                  "--marker", "a:src/fixture.rs:1",
+                  "--marker", "a-long:src/fixture.rs:2"],
             env=env,
         )
         async with stdio_client(opted_into_markers) as (read, write):
@@ -105,12 +106,24 @@ async def check(binary: Path) -> None:
                 result = await session.call_tool("project.markers", {})
                 assert result.structuredContent == {"markers": [
                     {"id": "a", "path": "src/fixture.rs", "line": 1},
+                    {"id": "a-long", "path": "src/fixture.rs", "line": 2},
                     {"id": "z", "path": "src/fixture.rs", "line": 2},
                 ]}
                 filtered = await session.call_tool("project.markers", {"idPrefix": "a"})
                 assert filtered.structuredContent == {"markers": [
+                    {"id": "a", "path": "src/fixture.rs", "line": 1},
+                    {"id": "a-long", "path": "src/fixture.rs", "line": 2},
+                ]}
+                exact = await session.call_tool("project.markers", {"id": "a"})
+                assert exact.structuredContent == {"markers": [
                     {"id": "a", "path": "src/fixture.rs", "line": 1}
                 ]}
+                assert (await session.call_tool(
+                    "project.markers", {"id": "unused"}
+                )).structuredContent == {"markers": []}
+                assert (await session.call_tool(
+                    "project.markers", {"id": "a", "idPrefix": "a"}
+                )).isError
                 absent = await session.call_tool("project.markers", {"idPrefix": "unused"})
                 assert absent.structuredContent == {"markers": []}
                 for bad in ("", "../a", "A", "a" * 33):
