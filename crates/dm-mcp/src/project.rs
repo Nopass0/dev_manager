@@ -148,13 +148,17 @@ impl ProjectSnapshot {
     /// are accepted, with distinct ASCII IDs. The client cannot add markers.
     pub fn with_markers(mut self, requested: &[String]) -> io::Result<Self> {
         self.markers = markers::parse(requested, |path, line| {
-            self.files.binary_search_by(|(id, _)| id.as_str().cmp(path)).ok()
+            self.files
+                .binary_search_by(|(id, _)| id.as_str().cmp(path))
+                .ok()
                 .is_some_and(|i| line <= self.files[i].1.lines().count())
         })?;
         Ok(self)
     }
 
-    pub(crate) fn markers(&self) -> &[Marker] { &self.markers }
+    pub(crate) fn markers(&self) -> &[Marker] {
+        &self.markers
+    }
 
     pub(crate) fn name(&self) -> &str {
         &self.name

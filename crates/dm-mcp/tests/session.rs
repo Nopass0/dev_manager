@@ -253,27 +253,44 @@ fn startup_markers_expose_only_metadata_and_are_opt_in() {
     fs::write(tmp.0.join("excluded.rs"), "outside").unwrap();
     let sources = ["sample.rs".into()];
     for bad in ["p:excluded.rs:1", "p:sample.rs:3", "p:sample.rs:0"] {
-        assert!(ProjectSnapshot::open(&tmp.0, &sources).unwrap()
-            .with_markers(&[bad.into()]).is_err());
+        assert!(
+            ProjectSnapshot::open(&tmp.0, &sources)
+                .unwrap()
+                .with_markers(&[bad.into()])
+                .is_err()
+        );
     }
-    let project = ProjectSnapshot::open(&tmp.0, &sources).unwrap()
-        .with_markers(&["z:sample.rs:2".into(), "a:sample.rs:1".into()]).unwrap();
+    let project = ProjectSnapshot::open(&tmp.0, &sources)
+        .unwrap()
+        .with_markers(&["z:sample.rs:2".into(), "a:sample.rs:1".into()])
+        .unwrap();
     fs::remove_file(tmp.0.join("sample.rs")).unwrap();
     let messages = [
         begin(),
         json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
         request(1, "tools/list", json!({})),
         request(2, "tools/call", json!({"name":"project.markers"})),
-        request(3, "tools/call", json!({"name":"project.markers","arguments":{"path":"excluded.rs"}})),
-        request(4, "tools/call", json!({"name":"code.read","arguments":{"path":"sample.rs","start":1,"count":1}})),
+        request(
+            3,
+            "tools/call",
+            json!({"name":"project.markers","arguments":{"path":"excluded.rs"}}),
+        ),
+        request(
+            4,
+            "tools/call",
+            json!({"name":"code.read","arguments":{"path":"sample.rs","start":1,"count":1}}),
+        ),
     ];
     let replies = drive(&project, &messages);
     let tools = replies[1]["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), 3);
     assert_eq!(tools[2]["name"], "project.markers");
-    assert_eq!(replies[2]["result"]["structuredContent"], json!({"markers":[
-        {"id":"a","path":"sample.rs","line":1}, {"id":"z","path":"sample.rs","line":2}
-    ]}));
+    assert_eq!(
+        replies[2]["result"]["structuredContent"],
+        json!({"markers":[
+            {"id":"a","path":"sample.rs","line":1}, {"id":"z","path":"sample.rs","line":2}
+        ]})
+    );
     assert_eq!(replies[3]["result"]["isError"], true);
     assert_eq!(replies[4]["error"]["code"], -32602);
     assert!(!replies[2].to_string().contains("trusted synthetic sample"));

@@ -17,10 +17,12 @@ pub(crate) fn parse(
     raw: &[String],
     available: impl Fn(&str, usize) -> bool,
 ) -> io::Result<Vec<Marker>> {
-    let invalid = || io::Error::new(
-        io::ErrorKind::InvalidInput,
-        "use at most 16 unique marker IDs as ID:SOURCE:LINE, pointing at selected source lines",
-    );
+    let invalid = || {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "use at most 16 unique marker IDs as ID:SOURCE:LINE, pointing at selected source lines",
+        )
+    };
     if raw.len() > MAX_MARKERS {
         return Err(invalid());
     }
@@ -34,16 +36,26 @@ pub(crate) fn parse(
         let (path, number) = target.rsplit_once(':').ok_or_else(invalid)?;
         let valid_id = (1..=32).contains(&id.len())
             && id.as_bytes()[0].is_ascii_lowercase()
-            && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b));
-        if !valid_id || path.is_empty() || path.len() > 256
-            || number.starts_with('0') || !number.bytes().all(|b| b.is_ascii_digit()) {
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b));
+        if !valid_id
+            || path.is_empty()
+            || path.len() > 256
+            || number.starts_with('0')
+            || !number.bytes().all(|b| b.is_ascii_digit())
+        {
             return Err(invalid());
         }
         let line = number.parse().map_err(|_| invalid())?;
         if !available(path, line) || !seen.insert(id) {
             return Err(invalid());
         }
-        markers.push(Marker { id: id.into(), path: path.into(), line });
+        markers.push(Marker {
+            id: id.into(),
+            path: path.into(),
+            line,
+        });
     }
     markers.sort_unstable_by(|a, b| a.id.cmp(&b.id));
     Ok(markers)
@@ -55,7 +67,9 @@ mod tests {
 
     fn load(items: &[&str]) -> io::Result<Vec<Marker>> {
         let raw: Vec<_> = items.iter().map(|s| s.to_string()).collect();
-        parse(&raw, |path, line| path == "src/file.rs" && (1..=3).contains(&line))
+        parse(&raw, |path, line| {
+            path == "src/file.rs" && (1..=3).contains(&line)
+        })
     }
 
     #[test]
@@ -68,9 +82,16 @@ mod tests {
 
     #[test]
     fn invalid_records_do_not_publish_a_partial_set() {
-        for value in ["one:src/file.rs:0", "one:src/file.rs:01", "one:src/file.rs:+1",
-                      "one:src/file.rs:4", "one:../src/file.rs:1", "one:.env:1",
-                      "X:src/file.rs:1", "one:src/file.rs:9999999999999999999999999"] {
+        for value in [
+            "one:src/file.rs:0",
+            "one:src/file.rs:01",
+            "one:src/file.rs:+1",
+            "one:src/file.rs:4",
+            "one:../src/file.rs:1",
+            "one:.env:1",
+            "X:src/file.rs:1",
+            "one:src/file.rs:9999999999999999999999999",
+        ] {
             assert!(load(&["valid:src/file.rs:1", value]).is_err());
         }
         assert!(load(&["one:src/file.rs:1", "one:src/file.rs:2"]).is_err());
