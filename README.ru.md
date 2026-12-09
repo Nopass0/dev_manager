@@ -400,7 +400,7 @@ Dev Manager работает на **Windows и Linux/macOS наравне**. В�
 - 🗂 [Единый `.env`](./docs/ru/env-sync.md)
 - 🚀 [Деплой](./docs/ru/deploy.md)
 - 📥 [Установка](./docs/ru/installation.md)
-- [Проверка релизов](./docs-md/release-updates.md) (автообновление пока не включено)
+- [Проверка релизов](./docs-md/release-updates.md) (автообновление пока не включено) Поток проверяется до распаковки; установка ещё не включена.
 - 🤝 [Контрибьюторам (CONTRIBUTING)](./CONTRIBUTING.md)
 
 **Примеры проектов** (`examples/`):

@@ -33,3 +33,5 @@ it, checks the same signed size and digest, and then exposes only the same
 immutable bytes. A consumer need not reopen a filesystem path. This does
 not bound an earlier download or validate archive members. Download,
 extraction, live replacement and installation are still disabled.
+
+A reader with its own deadline can use `VerifiedPayload::from_reader`: it retains at most the signed length from the stream, requires EOF and verifies the SHA-256 before returning anything. It never opens or extracts the archive. A future downloader still has to enforce a deadline and use an approved source.

@@ -175,6 +175,29 @@ fn checks_signed_archive_across_chunks_and_rejects_modified_bytes() {
     let owned = data.clone();
     let backing = owned.as_ptr();
     let verified = VerifiedPayload::verify(&description, owned).unwrap();
+    let mut supplied = std::io::Cursor::new(&data);
+    let streamed = VerifiedPayload::from_reader(&description, &mut supplied).unwrap();
+    assert_eq!(streamed.bytes(), data);
+    assert_eq!(supplied.position(), description.size());
+    let mut altered = data.clone();
+    altered[17] ^= 1;
+    assert!(matches!(
+        VerifiedPayload::from_reader(&description, &mut altered.as_slice()),
+        Err(ArchiveError::DigestMismatch)
+    ));
+    let mut cut = &data[..data.len() - 1];
+    assert!(matches!(
+        VerifiedPayload::from_reader(&description, &mut cut),
+        Err(ArchiveError::ShortArchive)
+    ));
+    let mut extra = data.clone();
+    extra.extend_from_slice(&[7, 8, 9]);
+    let mut extra = std::io::Cursor::new(extra);
+    assert!(matches!(
+        VerifiedPayload::from_reader(&description, &mut extra),
+        Err(ArchiveError::TrailingData)
+    ));
+    assert_eq!(extra.position(), description.size() + 1);
     assert_eq!(verified.bytes().as_ptr(), backing);
     assert_eq!(verified.bytes(), data.as_slice());
     let mut replaced = data.clone();
