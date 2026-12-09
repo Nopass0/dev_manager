@@ -154,7 +154,7 @@ pub enum Command {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Запустить алиас из dm.yaml (короткая форма: dmx <name>).
+    /// Запустить алиас из dm.yaml (короткая форма: `dmx <name>`).
     X { name: String, args: Vec<String> },
     /// Управление dm.yaml из CLI.
     Config(commands::ConfigArgs),

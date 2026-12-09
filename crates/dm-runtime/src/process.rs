@@ -54,7 +54,7 @@ impl ManagedProcess {
     /// имени сервиса `service_name`. Возвращает [`ManagedProcess`].
     ///
     /// # Ошибки
-    /// [`DmError::Process`] если не удалось запустить бинарник.
+    /// [`dm_core::DmError::Process`] если не удалось запустить бинарник.
     pub async fn spawn(
         service_name: &str,
         command: &str,
