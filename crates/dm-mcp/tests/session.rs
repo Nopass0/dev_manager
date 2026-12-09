@@ -93,6 +93,16 @@ fn real_utf8_locations_with_explicit_scope_and_order() {
     assert_eq!(replies[1]["id"], "init");
     assert_eq!(replies[2]["result"]["tools"].as_array().unwrap().len(), 2);
     assert_eq!(replies[3]["result"]["structuredContent"]["sourceCount"], 1);
+    assert_eq!(
+        replies[3]["result"]["structuredContent"]["access"],
+        json!({
+            "sourceExcerpts": false,
+            "markerMetadata": false,
+            "write": false,
+            "execute": false,
+            "network": false
+        })
+    );
     let s = &replies[4]["result"]["structuredContent"];
     assert_eq!(
         s["matches"],

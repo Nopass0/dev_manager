@@ -44,6 +44,8 @@ async def check(binary: Path) -> None:
                 info = await session.call_tool("project.info", {})
                 assert info.structuredContent == {
                     "name": "read only workspace", "sourceCount": 1, "readOnly": True,
+                    "access": {"sourceExcerpts": False, "markerMetadata": False,
+                               "write": False, "execute": False, "network": False},
                 }
                 found = await session.call_tool("code.search", {"query": "needle", "limit": 2})
                 assert found.structuredContent == {
@@ -66,6 +68,9 @@ async def check(binary: Path) -> None:
                 assert {tool.name for tool in (await session.list_tools()).tools} == {
                     "project.info", "code.search", "code.read",
                 }
+                access = (await session.call_tool("project.info", {})).structuredContent["access"]
+                assert access == {"sourceExcerpts": True, "markerMetadata": False,
+                                  "write": False, "execute": False, "network": False}
                 source.write_text("edited after startup", encoding="utf-8")
                 result = await session.call_tool(
                     "code.read", {"path": "src/fixture.rs", "start": 1, "count": 2}
@@ -94,6 +99,9 @@ async def check(binary: Path) -> None:
                 assert {tool.name for tool in (await session.list_tools()).tools} == {
                     "project.info", "code.search", "project.markers",
                 }
+                access = (await session.call_tool("project.info", {})).structuredContent["access"]
+                assert access == {"sourceExcerpts": False, "markerMetadata": True,
+                                  "write": False, "execute": False, "network": False}
                 result = await session.call_tool("project.markers", {})
                 assert result.structuredContent == {"markers": [
                     {"id": "a", "path": "src/fixture.rs", "line": 1},

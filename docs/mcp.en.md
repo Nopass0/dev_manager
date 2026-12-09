@@ -42,3 +42,7 @@ one-based line must exist in the startup snapshot. Only an explicit
 marker enables the read-only `project.markers` listing. It returns
 IDs, paths and lines; it cannot write, add or persist markers. Use
 non-sensitive identifiers, and restart the server to change its snapshot.
+
+### Discover the current session before using tools
+
+Call `project.info` or `tools/list` when connecting. `access.sourceExcerpts` tells whether `code.read` is enabled in this session; `access.markerMetadata` tells whether `project.markers` is available. The independent opt-ins are startup-only. `write`, `execute`, and `network` are all false. The object does not grant permissions or contain the root path.

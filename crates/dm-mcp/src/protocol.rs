@@ -152,7 +152,7 @@ fn dispatch(
         _ if *phase != Phase::Ready => error(id, -32002, "Initialize the MCP session first"),
         "tools/list" => {
             let mut tools = vec![
-                json!({"name":"project.info", "title":"Project info", "description":"Name and size of the read-only source snapshot.",
+                json!({"name":"project.info", "title":"Project info", "description":"Name, size, and current permissions of the read-only source snapshot.",
              "inputSchema":{"type":"object","properties":{},"additionalProperties":false},
              "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}),
                 json!({"name":"code.search","title":"Code search","description":"Find literal source text. Returns filenames and 1-based Unicode scalar positions, never source contents.",
@@ -189,9 +189,18 @@ fn dispatch(
             let args = params.get("arguments").unwrap_or(&empty);
             let result = match params.get("name").and_then(Value::as_str) {
                 Some("project.info") if args.as_object().is_some_and(|m| m.is_empty()) => {
-                    tool_result(
-                        json!({"name":project.name(),"sourceCount":project.len(),"readOnly":true}),
-                    )
+                    tool_result(json!({
+                        "name": project.name(),
+                        "sourceCount": project.len(),
+                        "readOnly": true,
+                        "access": {
+                            "sourceExcerpts": allow_source_read,
+                            "markerMetadata": !project.markers().is_empty(),
+                            "write": false,
+                            "execute": false,
+                            "network": false
+                        }
+                    }))
                 }
                 Some("code.search") => {
                     let result = serde_json::from_value::<SearchArgs>(args.clone())
