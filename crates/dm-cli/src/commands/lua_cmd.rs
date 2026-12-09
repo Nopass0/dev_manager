@@ -55,7 +55,7 @@ pub async fn run(script: Option<&str>, eval: Option<&str>, dry_run: bool) -> DmR
     };
 
     if dry_run {
-        let preview = &code[..code.len().min(60)];
+        let preview = preview_prefix(&code, 60);
         print_system(&format!("dry-run: {}...", preview));
         return match dm_lua::check_syntax(&code) {
             Ok(()) => {
@@ -71,7 +71,7 @@ pub async fn run(script: Option<&str>, eval: Option<&str>, dry_run: bool) -> DmR
 
     let is_inline = eval.is_some() || !std::path::Path::new(script.unwrap_or("")).exists();
     if is_inline {
-        let preview = &code[..code.len().min(80)];
+        let preview = preview_prefix(&code, 80);
         print_system(&format!("lua: {}", preview));
     } else if let Some(s) = script {
         print_system(&format!("lua: {s}"));
@@ -93,4 +93,30 @@ pub async fn run(script: Option<&str>, eval: Option<&str>, dry_run: bool) -> DmR
 
 fn has_stripped_quotes(code: &str) -> bool {
     code.contains('(') && !code.contains('"') && !code.contains('\'') && code.contains(')')
+}
+
+/// Keep the existing byte budget while ending the display preview on a UTF-8 boundary.
+/// Parsing and execution continue to receive the full, original source.
+fn preview_prefix(code: &str, max_bytes: usize) -> &str {
+    let mut end = code.len().min(max_bytes);
+    while !code.is_char_boundary(end) {
+        end -= 1;
+    }
+    &code[..end]
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::preview_prefix;
+
+    #[test]
+    fn keeps_the_largest_complete_prefix_within_the_byte_limit() {
+        let text = "abcя🧪z";
+        assert_eq!(preview_prefix(text, 0), "");
+        assert_eq!(preview_prefix(text, 4), "abc");
+        assert_eq!(preview_prefix(text, 5), "abcя");
+        assert_eq!(preview_prefix(text, 8), "abcя");
+        assert_eq!(preview_prefix(text, 9), "abcя🧪");
+        assert_eq!(preview_prefix(text, 100), text);
+    }
 }
