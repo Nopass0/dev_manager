@@ -27,3 +27,9 @@ reads at most one byte beyond the signed size to verify EOF. Truncated,
 extended, modified and unreadable files are rejected. It does not parse
 archives or install anything. A future installer must protect the same
 staged file from changes or substitution after this check.
+
+For an already bounded in-memory buffer, `VerifiedPayload::verify` consumes
+it, checks the same signed size and digest, and then exposes only the same
+immutable bytes. A consumer need not reopen a filesystem path. This does
+not bound an earlier download or validate archive members. Download,
+extraction, live replacement and installation are still disabled.

@@ -68,3 +68,34 @@ pub fn verify_archive_bytes(
     }
     Ok(())
 }
+
+/// Archive data owned by the verifier and exposed only through a shared slice.
+/// It cannot be constructed without matching the signed size and digest.
+/// It does not imply that the archive format or its contents are valid.
+pub struct VerifiedPayload {
+    bytes: Vec<u8>,
+}
+
+impl VerifiedPayload {
+    /// Consume a caller-owned in-memory buffer after verifying it in place.
+    ///
+    /// Returns the same allocation behind an immutable API. No path is reopened
+    /// after verification, so a later consumer cannot accidentally read
+    /// a substituted download. The owned buffer is dropped on failure.
+    ///
+    /// This does not bound how the caller obtained its buffer. A downloader
+    /// still needs a signed-length limit before collecting data.
+    ///
+    /// # Errors
+    /// Returns ShortArchive, TrailingData or DigestMismatch. The source is
+    /// a slice, so this method does not perform I/O.
+    pub fn verify(description: &VerifiedArchive, bytes: Vec<u8>) -> Result<Self, ArchiveError> {
+        verify_archive_bytes(description, &mut bytes.as_slice())?;
+        Ok(Self { bytes })
+    }
+
+    /// Borrow the exact verified archive bytes. The caller cannot mutate them.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+}

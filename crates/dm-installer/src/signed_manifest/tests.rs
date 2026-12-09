@@ -146,7 +146,7 @@ fn rejects_signed_ambiguous_or_malformed_documents() {
 
 #[test]
 fn checks_signed_archive_across_chunks_and_rejects_modified_bytes() {
-    use crate::archive_check::{ArchiveError, verify_archive_bytes};
+    use crate::archive_check::{ArchiveError, VerifiedPayload, verify_archive_bytes};
     use ring::digest::{SHA256, digest};
 
     let data: Vec<_> = (0..65_793u32)
@@ -172,6 +172,22 @@ fn checks_signed_archive_across_chunks_and_rejects_modified_bytes() {
     .unwrap();
 
     assert!(verify_archive_bytes(&description, &mut data.as_slice()).is_ok());
+    let owned = data.clone();
+    let backing = owned.as_ptr();
+    let verified = VerifiedPayload::verify(&description, owned).unwrap();
+    assert_eq!(verified.bytes().as_ptr(), backing);
+    assert_eq!(verified.bytes(), data.as_slice());
+    let mut replaced = data.clone();
+    replaced[0] ^= 1;
+    assert!(matches!(VerifiedPayload::verify(&description, replaced), Err(ArchiveError::DigestMismatch)));
+    assert!(matches!(
+        VerifiedPayload::verify(&description, data[..data.len()-1].to_vec()),
+        Err(ArchiveError::ShortArchive)
+    ));
+    let mut extended = data.clone();
+    extended.push(0);
+    assert!(matches!(VerifiedPayload::verify(&description, extended), Err(ArchiveError::TrailingData)));
+
     let mut edited = data.clone();
     edited[32_768] ^= 1;
     assert!(matches!(
