@@ -54,3 +54,4 @@ Call `project.info` or `tools/list` when connecting. `access.sourceExcerpts` tel
 See also the [checked local agent workflow](agent-local-workflow.md) (Russian).
 
 Pass an optional exact, case-sensitive startup source ID to `code.search`, for example `{"query":"needle","sourceId":"src/with space.rs"}`. Unknown IDs are rejected, never opened as paths, and a valid source without matches returns an empty list.
+Reusable agent instructions: [Dev Manager skill](../skills/dev-manager/SKILL.md).

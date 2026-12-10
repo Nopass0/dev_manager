@@ -4,6 +4,7 @@
 Run with mcp==1.26.0 in a test environment. Uses only a disposable project.
 """
 import asyncio
+import json
 import os
 from pathlib import Path
 import sys
@@ -11,6 +12,15 @@ from tempfile import TemporaryDirectory
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+
+
+def skill_requests() -> list[dict]:
+    """Read the published JSON examples as data, never execute Markdown instructions."""
+    skill = Path(__file__).resolve().parents[1] / "skills/dev-manager/SKILL.md"
+    matches = [part for part in skill.read_text(encoding="utf-8").split(chr(96)) if part.startswith("{") and part.endswith("}")]
+    requests = [json.loads(raw) for raw in matches]
+    assert len(requests) == 4 and requests[0] == {}
+    return requests
 
 
 async def check(binary: Path) -> None:
@@ -212,6 +222,34 @@ async def check(binary: Path) -> None:
                     assert (await session.call_tool("project.markers", invalid)).isError
                 denied = await session.call_tool("project.markers", {"path": ".env"})
                 assert denied.isError
+        info_args, search_args, marker_args, read_args = skill_requests()
+        documented = StdioServerParameters(
+            command=str(binary),
+            args=[*process.args, "--allow-source-read", "--marker", "entry:src/fixture.rs:1",
+                  "--marker", "entry-other:src/fixture.rs:2", "--marker", "ignore:src/fixture.rs:2"],
+            env=env,
+        )
+        async with stdio_client(documented) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                info = await session.call_tool("project.info", info_args)
+                assert info.structuredContent["access"] == {
+                    "sourceExcerpts": True, "markerMetadata": True,
+                    "write": False, "execute": False, "network": False,
+                }
+                documented_search = await session.call_tool("code.search", search_args)
+                assert documented_search.structuredContent == {
+                    "matches": [{"path": "src/fixture.rs", "line": 1, "column": 3},
+                                {"path": "src/fixture.rs", "line": 2, "column": 1}],
+                    "truncated": True,
+                }
+                markers = await session.call_tool("project.markers", marker_args)
+                assert [marker["id"] for marker in markers.structuredContent["markers"]] == ["entry", "entry-other"]
+                excerpt = await session.call_tool("code.read", read_args)
+                assert excerpt.structuredContent == {
+                    "path": "src/fixture.rs", "lines": [{"number": 1, "text": "я needle"},
+                                                        {"number": 2, "text": "needle needle"}],
+                }
         assert source.read_bytes() == expected
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
 
