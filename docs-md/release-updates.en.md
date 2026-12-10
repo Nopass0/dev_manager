@@ -76,3 +76,8 @@ supports hard links. CI compares two copies of the same binary with
 different source timestamps and modes, checks failure without output
 replacement, and runs Lua from the freshly unpacked artifact. It does not
 publish a release or perform an update.
+
+Both packaged Lua checks include independent negative controls for wrong
+arguments, environment and current directory. Each must return its own
+nonzero child code without the success markers. The check does not install
+or update the application.

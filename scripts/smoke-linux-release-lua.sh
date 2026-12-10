@@ -6,12 +6,12 @@ if [[ $# -ne 1 || ! -x ${1:-} ]]; then
 fi
 bin=$(realpath "$1"); tmp=$(mktemp -d); trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
+tmp=$(pwd -P)
 cat > probe.sh <<'EOF'
 #!/bin/sh
-test "$#" = 1
-test "$1" = 'words with spaces'
-test "$DOT_DM_CHECK" = 'ephemeral value'
-test "$(pwd)" = "$DOT_DM_CWD"
+[ "$#" = 1 ] && [ "$1" = 'words with spaces' ] || exit 91
+[ "${DOT_DM_CHECK:-}" = 'ephemeral value' ] || exit 92
+[ "$(pwd -P)" = "${DOT_DM_CWD:-}" ] || exit 93
 printf 'stdout-marker: привет'
 printf 'stderr-marker: проверка' >&2
 exit 7
@@ -27,6 +27,21 @@ EOF
 export DOT_DM_CWD="$tmp" DOT_DM_CHECK='ephemeral value'
 "$bin" lua verify.lua > out 2>err
 grep -q LUA_EXACT_PASS out
+cat > negative.lua <<'EOF'
+local command = "sh ./probe.sh 'words with spaces'"
+if dm_os.getenv("DOT_DM_EXPECT") == "91" then command = "sh ./probe.sh wrong" end
+local child = dm_os.exec(command)
+assert(child.code == tonumber(dm_os.getenv("DOT_DM_EXPECT")))
+assert(child.stdout == "" and child.stderr == "")
+log.info("LUA_NEGATIVE_PASS")
+EOF
+DOT_DM_EXPECT=91 "$bin" lua negative.lua >out 2>err
+grep -q LUA_NEGATIVE_PASS out
+DOT_DM_EXPECT=92 DOT_DM_CHECK=wrong "$bin" lua negative.lua >out 2>err
+grep -q LUA_NEGATIVE_PASS out
+mkdir other
+DOT_DM_EXPECT=93 DOT_DM_CWD="$tmp/other" "$bin" lua negative.lua >out 2>err
+grep -q LUA_NEGATIVE_PASS out
 printf 'not valid Lua !!!\n' > syntax.lua
 if "$bin" lua syntax.lua > out 2>err; then exit 1; fi
 test -s err

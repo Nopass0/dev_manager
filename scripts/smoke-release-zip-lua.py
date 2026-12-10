@@ -73,6 +73,15 @@ assert({"cwd:lower() == expected:lower()" if win else "cwd == expected"})
 log.info("PACKAGED_LUA_EXACT_PASS")
 '''
     (workspace / "verify.lua").write_text(payload, encoding="utf-8")
+    negative = f'''local command = [=[{command}]=]
+local expected = tonumber(dm_os.getenv("DOT_DM_EXPECT"))
+if expected == 91 then command = [=[{python.name} probe.py wrong]=] end
+local child = dm_os.exec(command)
+assert(child.code == expected, string.format("exit=%d expected=%d", child.code, expected))
+assert(child.stdout == "" and child.stderr == "")
+log.info("PACKAGED_LUA_NEGATIVE_PASS")
+'''
+    (workspace / "negative.lua").write_text(negative, encoding="utf-8")
     (workspace / "bad.lua").write_text('error("RELEASE_LUA_RUNTIME_MARKER")\n', encoding="utf-8")
     (workspace / "syntax.lua").write_text("not valid Lua !!!\n", encoding="utf-8")
     (workspace / "dry.lua").write_text('fs.write("dry-wrote", "must not run")\n', encoding="utf-8")
@@ -80,12 +89,21 @@ log.info("PACKAGED_LUA_EXACT_PASS")
     env = dict(os.environ, DOT_DM_CWD=str(workspace), DOT_DM_CHECK="ephemeral value")
     env["PATH"] = str(python.parent) + os.pathsep + env.get("PATH", "")
 
-    def run(*args: str, timeout: int = 15) -> subprocess.CompletedProcess:
-        return subprocess.run([binary, "lua", *args], cwd=workspace, env=env,
+    def run(*args: str, timeout: int = 15, **overrides: str) -> subprocess.CompletedProcess:
+        return subprocess.run([binary, "lua", *args], cwd=workspace, env={**env, **overrides},
                               capture_output=True, timeout=timeout, check=False)
 
     ok = run("verify.lua")
     assert ok.returncode == 0 and b"PACKAGED_LUA_EXACT_PASS" in ok.stdout, (ok.returncode, ok.stdout, ok.stderr)
+    other = workspace / "other"
+    other.mkdir()
+    for expected, overrides in [
+        ("91", {}),
+        ("92", {"DOT_DM_CHECK": "wrong"}),
+        ("93", {"DOT_DM_CWD": str(other)}),
+    ]:
+        rejected = run("negative.lua", DOT_DM_EXPECT=expected, **overrides)
+        assert rejected.returncode == 0 and b"PACKAGED_LUA_NEGATIVE_PASS" in rejected.stdout, rejected
     runtime = run("bad.lua")
     assert runtime.returncode != 0 and b"RELEASE_LUA_RUNTIME_MARKER" in runtime.stderr
     for candidate in ("syntax.lua", "does-not-exist.lua"):
