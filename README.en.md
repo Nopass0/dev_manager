@@ -180,7 +180,7 @@ subsystems, 52 unit tests (`cargo test --workspace`).
 - 🗂 [Single `.env`](./docs/en/env-sync.md)
 - 🚀 [Deployment](./docs/en/deploy.md)
 - 📥 [Installation](./docs/en/installation.md)
-- [Release verification](./docs-md/release-updates.en.md) (automatic updates are not enabled) Stream verification is offline; installation remains disabled.
+- [Release verification](./docs-md/release-updates.en.md) (automatic updates are not enabled) Offline checks cover the byte stream and Windows executable headers; installation remains disabled.
 
 ---
 

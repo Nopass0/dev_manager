@@ -33,6 +33,7 @@ pub mod archive_check;
 pub mod release_plan;
 pub mod scripts;
 pub mod signed_manifest;
+pub mod windows_image;
 
 use dm_core::error::{DmError, DmResult};
 use std::path::{Path, PathBuf};
