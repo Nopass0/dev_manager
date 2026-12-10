@@ -121,10 +121,23 @@ async function run(binary) {
     const newline = saved.indexOf('\n');
     const contents = saved.slice(newline + 1);
     assert.equal(saved.slice(0, newline), legacyChecksum(contents));
-    assert.deepEqual(JSON.parse(contents), { tasks: persisted });
+    assert.deepEqual(JSON.parse(contents), { tasks: persisted, last_issued_id: 11 });
+    const stale = await browser.newPage({ viewport: { width: 1080, height: 760 } });
+    await stale.goto(origin);
+    await stale.locator('[data-id=t11]').waitFor();
+    const request = page.request;
+    assert.equal((await request.post(origin + '/api/delete/t11')).status(), 200);
+    assert.equal((await request.post(origin + '/api/add/' + encodeURIComponent(c.title))).status(), 200);
+    const replacement = (await readTasks()).find(task => task.title === c.title);
+    assert.equal(replacement.id, 't12');
+    assert.equal((await stale.request.post(origin + '/api/move/t11/done')).status(), 404);
+    assert.equal((await readTasks()).find(task => task.id === 't12').status, 'todo');
+    await page.reload();
+    await page.locator('#todo [data-id=t12]').waitFor();
+    assert.equal(JSON.parse((await fs.readFile(board, 'utf8')).split('\n').slice(1).join('\n')).last_issued_id, 12);
     assert.deepEqual(await fs.readdir(dir), ['board.json']);
     assert.deepEqual(errors, []);
-    console.log('PASS: legacy data and defaults, actual failed save retains bytes, exact drag on retry, reload and checksum');
+    console.log('PASS: legacy data and defaults, actual failed save retains bytes, exact drag on retry, reload, checksum and stale-tab rejection');
   } finally {
     try {
       if (browser) await browser.close();

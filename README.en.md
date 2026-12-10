@@ -17,7 +17,7 @@ changes. Git, tests, linters and deploy — also through `dm`.
 - 🚀 **Process orchestration** — launch every microservice with a start order
   (`order`) and delays (`delay_ms`); guaranteed recursive kill of the whole
   process subtree on stop/restart.
-- 📜 **Unified log console** — colored `[service]` prefixes, `OUT/ERR/SYS` levels.
+- 📜 **Unified log console** — colored `[service]` prefixes; `STDERR` identifies a stream, not a Dev Manager error (`ERR`). Malformed UTF-8 is shown as `�` without stopping the stream.
 - 🔄 **Hot reload** — the file watcher tracks changes and restarts the affected
   service (modules are ready; the full watcher→supervisor wiring lands next).
 - 🔧 **Git automation** — `dm commit "msg"` commits to every repo,
@@ -188,3 +188,5 @@ subsystems, 52 unit tests (`cargo test --workspace`).
 [MIT](./LICENSE)
 
 **Local Kanban:** Search card titles without changing their order. Empty columns and search misses have distinct hints. Choose the exact destination and position with your keyboard or by dragging. [`dm board`](docs-md/en/commands.md#dm-board). The [legacy-board check](docs-md/en/commands.md#dm-board) verifies old data and a rejected save on a disposable copy. The board refreshes on a stale move without retrying it. System, light and dark themes are available.
+
+Deleted Kanban card IDs are not reused, so stale browser tabs cannot move newly created cards by an old ID.

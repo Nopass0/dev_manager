@@ -46,6 +46,8 @@ pub struct Task {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Board {
     pub tasks: Vec<Task>,
+    #[serde(default)]
+    last_issued_id: u64,
 }
 
 impl Board {
@@ -72,8 +74,10 @@ impl Board {
         if json_part.trim().is_empty() {
             return Ok(Self::default());
         }
-        serde_json::from_str(&json_part)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+        let mut board: Self = serde_json::from_str(&json_part)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        board.remember_existing_ids();
+        Ok(board)
     }
 
     /// Сохраняет доску в файл с контрольной суммой.
@@ -107,16 +111,15 @@ impl Board {
         result
     }
 
-    /// Добавляет задачу.
-    pub fn add(&mut self, title: &str, status: Status) -> &Task {
-        let mut next = self.tasks.len() + 1;
-        let id = loop {
-            let candidate = format!("t{next}");
-            if !self.tasks.iter().any(|task| task.id == candidate) {
-                break candidate;
-            }
-            next += 1;
-        };
+    /// Adds a card with a never-reused numeric ID, or None at exhaustion.
+    ///
+    /// Legacy arbitrary IDs remain unchanged. An overflow leaves the board
+    /// unchanged; the HTTP caller can reject the operation without saving.
+    pub fn add(&mut self, title: &str, status: Status) -> Option<&Task> {
+        self.remember_existing_ids();
+        let next = self.last_issued_id.checked_add(1)?;
+        self.last_issued_id = next;
+        let id = format!("t{next}");
         self.tasks.push(Task {
             id,
             title: title.to_string(),
@@ -125,7 +128,19 @@ impl Board {
             tags: vec![],
             priority: 0,
         });
-        self.tasks.last().unwrap()
+        self.tasks.last()
+    }
+
+    fn remember_existing_ids(&mut self) {
+        for task in &self.tasks {
+            if let Some(number) = task
+                .id
+                .strip_prefix('t')
+                .and_then(|s| s.parse::<u64>().ok())
+            {
+                self.last_issued_id = self.last_issued_id.max(number);
+            }
+        }
     }
 
     /// Перемещает задачу в новый статус.
@@ -135,6 +150,7 @@ impl Board {
 
     /// Удаляет задачу.
     pub fn remove(&mut self, id: &str) -> bool {
+        self.remember_existing_ids();
         let before = self.tasks.len();
         self.tasks.retain(|t| t.id != id);
         self.tasks.len() < before
@@ -208,7 +224,13 @@ fn board_response(
         }
         ("POST", p) if p.starts_with("/api/add/") => {
             let title = url_decode(&p["/api/add/".len()..]);
-            board.add(&title, Status::Todo);
+            if board.add(&title, Status::Todo).is_none() {
+                return (
+                    "409 Conflict",
+                    r#"{"error":"card IDs exhausted"}"#.into(),
+                    JSON,
+                );
+            }
             save_response(&board, board_path)
         }
         ("POST", p) if p.starts_with("/api/move/") => {
@@ -372,9 +394,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ids_survive_legacy_deletion_and_reload_without_reuse() {
+        let mut b: Board = serde_json::from_str(
+            r#"{"tasks":[{"id":"t11","title":"Old"},{"id":"foreign","title":"Leave alone"}]}"#,
+        )
+        .unwrap();
+        assert!(b.remove("t11"));
+        let bytes = serde_json::to_string(&b).unwrap();
+        let mut b: Board = serde_json::from_str(&bytes).unwrap();
+        assert_eq!(b.add("Old", Status::Todo).unwrap().id, "t12");
+        assert!(!b.move_task("t11", Status::Done));
+        assert_eq!(b.tasks[0].id, "foreign");
+    }
+
+    #[test]
+    fn id_exhaustion_never_wraps_or_creates_a_card() {
+        let mut b = Board {
+            tasks: vec![],
+            last_issued_id: u64::MAX,
+        };
+        assert!(b.add("No ID", Status::Todo).is_none());
+        assert!(b.tasks.is_empty());
+    }
+
+    #[test]
     fn board_add_task() {
         let mut b = Board::default();
-        b.add("Write tests", Status::Todo);
+        b.add("Write tests", Status::Todo).unwrap();
         assert_eq!(b.tasks.len(), 1);
         assert_eq!(b.tasks[0].title, "Write tests");
         assert_eq!(b.tasks[0].status, Status::Todo);
@@ -383,7 +429,7 @@ mod tests {
     #[test]
     fn board_move_task() {
         let mut b = Board::default();
-        b.add("Task A", Status::Todo);
+        b.add("Task A", Status::Todo).unwrap();
         assert!(b.move_task("t1", Status::Doing));
         assert_eq!(b.tasks[0].status, Status::Doing);
         assert!(!b.move_task("nonexistent", Status::Done));
@@ -392,8 +438,8 @@ mod tests {
     #[test]
     fn board_remove_task() {
         let mut b = Board::default();
-        b.add("Task A", Status::Todo);
-        b.add("Task B", Status::Done);
+        b.add("Task A", Status::Todo).unwrap();
+        b.add("Task B", Status::Done).unwrap();
         assert!(b.remove("t1"));
         assert_eq!(b.tasks.len(), 1);
         assert_eq!(b.tasks[0].title, "Task B");
@@ -405,7 +451,7 @@ mod tests {
         let tmp = std::env::temp_dir().join("dm_board_test.json");
         let _ = std::fs::remove_file(&tmp);
         let mut b = Board::default();
-        b.add("Test task", Status::Doing);
+        b.add("Test task", Status::Doing).unwrap();
         b.save(&tmp).unwrap();
         let loaded = Board::load(&tmp).unwrap();
         assert_eq!(loaded.tasks.len(), 1);
@@ -419,7 +465,7 @@ mod tests {
         let tmp = std::env::temp_dir().join("dm_board_tamper_test.json");
         // Write a valid board, then tamper with the JSON (keeping old hash).
         let mut b = Board::default();
-        b.add("Original", Status::Todo);
+        b.add("Original", Status::Todo).unwrap();
         b.save(&tmp).unwrap();
         // Tamper: replace the JSON part but keep the hash line.
         let content = std::fs::read_to_string(&tmp).unwrap();
@@ -438,9 +484,9 @@ mod tests {
         let path =
             std::env::temp_dir().join(format!("dm-ordered-board-{}.json", std::process::id()));
         let mut board = Board::default();
-        board.add("alpha", Status::Todo);
-        board.add("beta", Status::Todo);
-        board.add("gamma", Status::Doing);
+        board.add("alpha", Status::Todo).unwrap();
+        board.add("beta", Status::Todo).unwrap();
+        board.add("gamma", Status::Doing).unwrap();
         board.save(&path).unwrap();
 
         assert_eq!(

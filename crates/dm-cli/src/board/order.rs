@@ -62,9 +62,9 @@ mod tests {
     #[test]
     fn preserves_exact_column_order_and_rejects_stale_anchor() {
         let mut board = Board::default();
-        let first = board.add("first", Status::Todo).id.clone();
-        let second = board.add("second", Status::Todo).id.clone();
-        let third = board.add("third", Status::Doing).id.clone();
+        let first = board.add("first", Status::Todo).unwrap().id.clone();
+        let second = board.add("second", Status::Todo).unwrap().id.clone();
+        let third = board.add("third", Status::Doing).unwrap().id.clone();
         assert!(
             board
                 .move_before(&second, Status::Todo, Some(&first))
