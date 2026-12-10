@@ -48,3 +48,5 @@ non-sensitive identifiers, and restart the server to change its snapshot.
 To find just one marker, call `project.markers` with `{"id":"entry"}`. It matches the entire ID, so it does not return `entry-next`. For groups, call `project.markers` with `{"idPrefix":"fix-"}`. The case-sensitive prefix uses 1–32 ASCII bytes from the marker ID alphabet. These filters are mutually exclusive. Omitting both returns all approved markers; no match returns an empty list. Filtering does not enable file or source reads.
 
 Call `project.info` or `tools/list` when connecting. `access.sourceExcerpts` tells whether `code.read` is enabled in this session; `access.markerMetadata` tells whether `project.markers` is available. The independent opt-ins are startup-only. `write`, `execute`, and `network` are all false. The object does not grant permissions or contain the root path.
+
+See also the [checked local agent workflow](agent-local-workflow.md) (Russian).
