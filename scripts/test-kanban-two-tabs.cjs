@@ -115,6 +115,28 @@ async function run() {
     await a.reload();
     await editedCard(a).getByText(current.title, { exact: true }).waitFor();
     assert.deepEqual(await domOrder(a, 'doing'), ['t1', 't3']);
+
+    // Reopen intentionally from refreshed server state. Keep the remote title
+    // and reapply only a chosen portion of the previously rejected local text.
+    await editedCard(a).locator('.edit-card').click();
+    await editor(a).waitFor();
+    assert.equal(await title(a).inputValue(), current.title);
+    assert.equal(await note(a).inputValue(), current.description);
+    const reapplied = 'Сохранённое описание\nДополнение первой вкладки';
+    await note(a).fill(reapplied);
+    const mergedText = a.waitForResponse(r => r.url() === api('/api/edit/t1') && r.request().method() === 'POST');
+    await editSubmit(a).click();
+    assert.equal((await mergedText).status(), 200);
+    await editor(a).waitFor({ state: 'hidden' });
+    await a.waitForFunction(() => document.activeElement?.classList.contains('edit-card'));
+    assert.deepEqual(writes, ['/api/move/t1/doing/t2', '/api/move/t1/doing/t3', '/api/edit/t1', '/api/edit/t1']);
+    await b.reload();
+    await editedCard(b).getByText(current.title, { exact: true }).waitFor();
+    assert.deepEqual(await domOrder(b, 'doing'), ['t1', 't3']);
+    const settled = (await tasks()).find(task => task.id === 't1');
+    assert.equal(settled.title, current.title);
+    assert.equal(settled.description, reapplied);
+    assert.equal(settled.status, current.status);
     assert.deepEqual(errors, []);
     console.log('PASS: two real tabs, stale anchor rejected, get current board, no retry, focus, new anchor and reload; stale edit keeps local draft and remote text');
   } finally {
