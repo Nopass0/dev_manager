@@ -71,8 +71,52 @@ async function run() {
     assert.deepEqual(await domOrder(a, 'doing'), ['t1', 't3']);
     assert.deepEqual(await domOrder(a, 'done'), ['t2']);
     assert.deepEqual(writes, ['/api/move/t1/doing/t2', '/api/move/t1/doing/t3']);
+
+    // Both tabs edit the same acknowledged starting text. A stale save must
+    // never silently overwrite the other tab or throw away the local draft.
+    await b.reload();
+    const editedCard = page => page.locator('#doing [data-id=t1]');
+    const editor = page => page.locator('#edit-dialog');
+    const title = page => editor(page).getByLabel('Название');
+    const note = page => editor(page).getByLabel('Описание');
+    const editSubmit = page => editor(page).locator('#edit-submit');
+    for (const page of [a, b]) {
+      await editedCard(page).locator('.edit-card').click();
+      await editor(page).waitFor();
+      assert.equal(await title(page).inputValue(), 'Верстка');
+    }
+    await title(a).fill('Локальный черновик');
+    await note(a).fill('Текст первой вкладки\nНе отправлять повторно');
+    await title(b).fill('Сохранено в другой вкладке');
+    await note(b).fill('Победившее описание');
+    const bSaved = b.waitForResponse(r => r.url() === api('/api/edit/t1') && r.request().method() === 'POST');
+    await editSubmit(b).click();
+    assert.equal((await bSaved).status(), 200);
+    await editor(b).waitFor({ state: 'hidden' });
+    const aRejected = a.waitForResponse(r => r.url() === api('/api/edit/t1') && r.request().method() === 'POST');
+    await editSubmit(a).click();
+    assert.equal((await aRejected).status(), 409);
+    await editor(a).getByText('Карточка изменилась в другой вкладке.', { exact: false }).waitFor();
+    assert.equal(await title(a).inputValue(), 'Локальный черновик');
+    assert.equal(await note(a).inputValue(), 'Текст первой вкладки\nНе отправлять повторно');
+    assert.equal(await editSubmit(a).isDisabled(), true);
+    assert.deepEqual(writes, ['/api/move/t1/doing/t2', '/api/move/t1/doing/t3', '/api/edit/t1']);
+    const current = (await tasks()).find(task => task.id === 't1');
+    assert.equal(current.title, 'Сохранено в другой вкладке');
+    assert.equal(current.description, 'Победившее описание');
+    assert.equal(current.status, 'doing');
+    if (process.env.DM_BOARD_EDIT_CONFLICT_SCREENSHOT) {
+      await a.screenshot({ path: process.env.DM_BOARD_EDIT_CONFLICT_SCREENSHOT });
+    }
+    await a.keyboard.press('Escape');
+    await editor(a).waitFor({ state: 'hidden' });
+    await editedCard(a).getByText(current.title, { exact: true }).waitFor();
+    await a.waitForFunction(() => document.activeElement?.classList.contains('edit-card'));
+    await a.reload();
+    await editedCard(a).getByText(current.title, { exact: true }).waitFor();
+    assert.deepEqual(await domOrder(a, 'doing'), ['t1', 't3']);
     assert.deepEqual(errors, []);
-    console.log('PASS: two real tabs, stale anchor rejected, get current board, no retry, focus, new anchor and reload');
+    console.log('PASS: two real tabs, stale anchor rejected, get current board, no retry, focus, new anchor and reload; stale edit keeps local draft and remote text');
   } finally {
     await browser.close();
   }
