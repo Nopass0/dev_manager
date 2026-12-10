@@ -83,3 +83,8 @@ nonzero child code without the success markers. The check does not install
 or update the application.
 
 Before upload, the ZIP smoke starts the CLI in a disposable working directory with spaces and Cyrillic text. The child checks that `"with spaces"` is one argument and the following argument is still separate.
+
+The draft updater can inspect a signed Windows ZIP in memory. It accepts only
+one unencrypted root member named `dm.exe`, using Stored or Deflate, verifies
+its length (up to 64 MiB) and AMD64 PE32+ console header, and returns read-only
+bytes. It does not write a file, run Windows code, install, or enable updates.

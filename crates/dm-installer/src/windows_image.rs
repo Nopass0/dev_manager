@@ -68,26 +68,27 @@ pub fn inspect_windows_x64_cli(image: &[u8]) -> Result<(), WindowsImageError> {
 }
 
 #[cfg(test)]
+pub(super) fn test_console_image() -> Vec<u8> {
+    let mut out = vec![0u8; 64 + 24 + 112 + 40];
+    out[..2].copy_from_slice(b"MZ");
+    out[60..64].copy_from_slice(&64u32.to_le_bytes());
+    out[64..68].copy_from_slice(b"PE\0\0");
+    out[68..70].copy_from_slice(&0x8664u16.to_le_bytes());
+    out[70..72].copy_from_slice(&1u16.to_le_bytes());
+    out[84..86].copy_from_slice(&112u16.to_le_bytes());
+    out[86..88].copy_from_slice(&2u16.to_le_bytes());
+    out[88..90].copy_from_slice(&0x020bu16.to_le_bytes());
+    out[156..158].copy_from_slice(&3u16.to_le_bytes());
+    out
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    fn fixture() -> Vec<u8> {
-        let mut out = vec![0u8; 64 + 24 + 112 + 40];
-        out[..2].copy_from_slice(b"MZ");
-        out[60..64].copy_from_slice(&64u32.to_le_bytes());
-        out[64..68].copy_from_slice(b"PE\0\0");
-        out[68..70].copy_from_slice(&0x8664u16.to_le_bytes());
-        out[70..72].copy_from_slice(&1u16.to_le_bytes());
-        out[84..86].copy_from_slice(&112u16.to_le_bytes());
-        out[86..88].copy_from_slice(&2u16.to_le_bytes());
-        out[88..90].copy_from_slice(&0x020bu16.to_le_bytes());
-        out[156..158].copy_from_slice(&3u16.to_le_bytes());
-        out
-    }
-
     #[test]
     fn accepts_only_complete_header_and_bounded_section_table() {
-        let pe = fixture();
+        let pe = test_console_image();
         assert_eq!(inspect_windows_x64_cli(&pe), Ok(()));
         for prefix in 0..pe.len() {
             assert!(inspect_windows_x64_cli(&pe[..prefix]).is_err());
@@ -116,7 +117,7 @@ mod tests {
             (86, 0, ImageKind),
             (156, 2, ImageKind),
         ] {
-            let mut pe = fixture();
+            let mut pe = test_console_image();
             pe[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
             assert_eq!(inspect_windows_x64_cli(&pe), Err(expected));
         }

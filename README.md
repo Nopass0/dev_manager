@@ -335,7 +335,7 @@ Full schema: [docs/configuration.md](https://nopass0.github.io/dev_manager/confi
 | [Kanban Board](https://nopass0.github.io/dev_manager/kanban/) | Local task board |
 | [Recipes](https://nopass0.github.io/dev_manager/recipes/) | Typical workflows |
 | [Troubleshooting](https://nopass0.github.io/dev_manager/troubleshooting/) | Common issues |
-| [Release verification](./docs-md/release-updates.en.md) | Signed manifest design; offline stream and executable checks; Linux GNU artifact Lua smoke. Repacking the same GNU/Linux binary is reproducible and never replaces an existing archive. Automatic installation is disabled. |
+| [Release verification](./docs-md/release-updates.en.md) | Signed manifest design; offline stream checks and in-memory inspection of the single `dm.exe` in a signed ZIP; Linux GNU artifact Lua smoke. Repacking the same GNU/Linux binary is reproducible and never replaces an existing archive. Automatic installation is disabled. |
 | [Contributing](./CONTRIBUTING.md) | How to add features |
 
 **Examples** (`examples/`): fullstack, multi-repo, polyglot, go-monorepo,

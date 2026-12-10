@@ -180,7 +180,7 @@ subsystems, 52 unit tests (`cargo test --workspace`).
 - 🗂 [Single `.env`](./docs/en/env-sync.md)
 - 🚀 [Deployment](./docs/en/deploy.md)
 - 📥 [Installation](./docs/en/installation.md)
-- [Release verification](./docs-md/release-updates.en.md) (automatic updates are not enabled) Offline checks cover the byte stream and Windows executable headers; installation remains disabled. The GNU/Linux archive is reproducible for the same binary and does not replace existing files.
+- [Release verification](./docs-md/release-updates.en.md) (automatic updates are not enabled) Offline checks cover the byte stream and inspect the single `dm.exe` in a signed Windows ZIP in memory; installation remains disabled. The GNU/Linux archive is reproducible for the same binary and does not replace existing files.
   Linux CI packages a GNU/glibc x86-64 build and runs a Lua smoke test from the unpacked archive. This is a CI artifact; the auto-updater is not enabled.
 
 ---

@@ -1,0 +1,125 @@
+use super::*;
+use crate::release_plan::{ReleaseAsset, ReleaseMetadata, plan_manifest_review};
+use crate::signed_manifest::verify_manifest;
+use ring::digest::{SHA256, digest};
+use ring::signature::{Ed25519KeyPair, KeyPair};
+use std::io::Write;
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
+
+fn signed_payload(target: Target, archive: Vec<u8>) -> VerifiedPayload {
+    let name = target.archive();
+    let size = archive.len() as u64;
+    let sha256 = digest(&SHA256, &archive)
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let manifest = serde_json::to_vec(&serde_json::json!({
+        "schema": 1, "repository": "Nopass0/dev_manager", "tag": "v0.9.0",
+        "archives": [{"name": name, "size": size, "sha256": sha256}]
+    }))
+    .unwrap();
+    let review = plan_manifest_review(
+        "0.8.0",
+        target,
+        &ReleaseMetadata {
+            tag: "v0.9.0",
+            draft: false,
+            prerelease: false,
+            assets: &[
+                ReleaseAsset { name, size },
+                ReleaseAsset {
+                    name: "dm-release-manifest.json",
+                    size: manifest.len() as u64,
+                },
+                ReleaseAsset {
+                    name: "dm-release-manifest.json.sig",
+                    size: 64,
+                },
+            ],
+        },
+    )
+    .unwrap();
+    // Deterministic offline test key, never a release trust root.
+    let key = Ed25519KeyPair::from_seed_unchecked(&[12; 32]).unwrap();
+    let public_key = key.public_key().as_ref().try_into().unwrap();
+    let description =
+        verify_manifest(&review, public_key, &manifest, key.sign(&manifest).as_ref()).unwrap();
+    VerifiedPayload::verify(&description, archive).unwrap()
+}
+
+fn zip_file(method: CompressionMethod, items: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    for &(name, contents) in items {
+        zip.start_file(
+            name,
+            SimpleFileOptions::default().compression_method(method),
+        )
+        .unwrap();
+        zip.write_all(contents).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+#[test]
+fn signed_zip_reads_the_exact_stored_and_deflated_image() {
+    let pe = crate::windows_image::test_console_image();
+    for method in [CompressionMethod::Stored, CompressionMethod::Deflated] {
+        let payload = signed_payload(Target::WindowsX64, zip_file(method, &[("dm.exe", &pe)]));
+        assert_eq!(
+            InspectedWindowsCli::from_payload(&payload).unwrap().bytes(),
+            pe
+        );
+    }
+}
+
+#[test]
+fn refuses_a_different_signed_target_before_parsing() {
+    let payload = signed_payload(Target::LinuxGnuX64, b"not a Windows archive".to_vec());
+    assert!(matches!(
+        InspectedWindowsCli::from_payload(&payload),
+        Err(WindowsArchiveError::Target)
+    ));
+}
+
+#[test]
+fn refuses_other_members_and_non_windows_contents() {
+    let pe = crate::windows_image::test_console_image();
+    for files in [
+        vec![("other.exe", pe.as_slice())],
+        vec![("dm.exe", pe.as_slice()), ("README.txt", b"description")],
+    ] {
+        let payload = signed_payload(
+            Target::WindowsX64,
+            zip_file(CompressionMethod::Stored, &files),
+        );
+        assert!(matches!(
+            InspectedWindowsCli::from_payload(&payload),
+            Err(WindowsArchiveError::Member)
+        ));
+    }
+    let payload = signed_payload(
+        Target::WindowsX64,
+        zip_file(CompressionMethod::Stored, &[("dm.exe", b"plain text")]),
+    );
+    assert!(matches!(
+        InspectedWindowsCli::from_payload(&payload),
+        Err(WindowsArchiveError::Image(WindowsImageError::Header))
+    ));
+}
+
+#[test]
+#[ignore = "requires a trusted CI archive and its externally supplied expected SHA-256 of dm.exe"]
+fn checks_a_trusted_windows_ci_archive_without_running_it() {
+    let archive = std::env::var_os("DM_CI_WINDOWS_ARCHIVE").expect("archive path");
+    let exe_sha = std::env::var("DM_CI_WINDOWS_EXE_SHA256").expect("expected digest");
+    let payload = signed_payload(Target::WindowsX64, std::fs::read(archive).unwrap());
+    let image = InspectedWindowsCli::from_payload(&payload).unwrap();
+    let digest = digest(&SHA256, image.bytes())
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    assert_eq!(digest, exe_sha);
+}
