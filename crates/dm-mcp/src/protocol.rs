@@ -175,10 +175,11 @@ fn dispatch(
             }
             if !project.markers().is_empty() {
                 tools.push(json!({"name":"project.markers","title":"Project markers",
-                    "description":"List local startup markers by ID, optionally filtered by an exact case-sensitive ID or an ID prefix. No source content.",
+                    "description":"List local startup markers. Optionally filter by exact ID, ID prefix, or exact startup source ID. No source content.",
                     "inputSchema":{"type":"object","properties":{
                         "id":{"type":"string","minLength":1,"maxLength":32,"pattern":"^[a-z][a-z0-9_-]*$"},
-                        "idPrefix":{"type":"string","minLength":1,"maxLength":32,"pattern":"^[a-z][a-z0-9_-]*$"}
+                        "idPrefix":{"type":"string","minLength":1,"maxLength":32,"pattern":"^[a-z][a-z0-9_-]*$"},
+                        "sourceId":{"type":"string","minLength":1,"maxLength":256}
                     },"maxProperties":1,"additionalProperties":false},
                     "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}));
             }
@@ -248,29 +249,28 @@ fn marker_result(project: &ProjectSnapshot, args: &Value) -> Value {
         return tool_result(json!({"markers": project.markers()}));
     }
     if fields.len() != 1 {
-        return tool_error("Use either id or idPrefix, not both.");
+        return tool_error("Use only one of id, idPrefix, or sourceId.");
     }
     let Some((field, value)) = fields.iter().next() else {
         return tool_error("Expected a marker filter.");
     };
-    let exact = match field.as_str() {
-        "id" => true,
-        "idPrefix" => false,
-        _ => return tool_error("Only id and idPrefix are accepted for project.markers."),
+    let Some(value) = value.as_str() else {
+        return tool_error("Marker filters must be strings.");
     };
-    let Some(value) = value.as_str().filter(|value| markers::valid_id(value)) else {
-        return tool_error("Use an ASCII marker ID or prefix of 1–32 bytes.");
+    let matches: fn(&markers::Marker, &str) -> bool = match field.as_str() {
+        "id" if markers::valid_id(value) => |marker, value| marker.id == value,
+        "idPrefix" if markers::valid_id(value) => |marker, value| marker.id.starts_with(value),
+        "sourceId" if markers::valid_source_id(value) => |marker, value| marker.path == value,
+        "id" | "idPrefix" => return tool_error("Use an ASCII marker ID or prefix of 1–32 bytes."),
+        "sourceId" => return tool_error("Use an exact visible project-relative source ID."),
+        _ => {
+            return tool_error("Only id, idPrefix, and sourceId are accepted for project.markers.");
+        }
     };
     let selected: Vec<_> = project
         .markers()
         .iter()
-        .filter(|marker| {
-            if exact {
-                marker.id == value
-            } else {
-                marker.id.starts_with(value)
-            }
-        })
+        .filter(|marker| matches(marker, value))
         .collect();
     tool_result(json!({"markers": selected}))
 }

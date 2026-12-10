@@ -390,3 +390,53 @@ fn exact_marker_selection_does_not_return_longer_ids_or_source_text() {
     );
     assert!(replies[5..].iter().all(|r| r["result"]["isError"] == true));
 }
+
+#[test]
+fn filter_markers_by_exact_startup_source_id_without_opening_it() {
+    let tmp = Temp::new();
+    fs::create_dir(tmp.0.join("space here")).unwrap();
+    fs::write(tmp.0.join("space here/a.rs"), "unpublished fixture first\n").unwrap();
+    fs::write(tmp.0.join("b.rs"), "second\n").unwrap();
+    let project = ProjectSnapshot::open(&tmp.0, &["space here/a.rs".into(), "b.rs".into()])
+        .unwrap()
+        .with_markers(&["a:space here/a.rs:1".into(), "b:b.rs:1".into()])
+        .unwrap();
+    fs::remove_file(tmp.0.join("space here/a.rs")).unwrap();
+    let mut calls = vec![
+        begin(),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+    ];
+    for (i, args) in [
+        json!({"sourceId":"space here/a.rs"}),
+        json!({"sourceId":"space here/b.rs"}),
+        json!({"sourceId":"SPACE HERE/a.rs"}),
+        json!({"sourceId":"../b.rs"}),
+        json!({"sourceId":".env"}),
+        json!({"sourceId":"b.rs","id":"b"}),
+        json!({"sourceId":"b.rs","path":"b.rs"}),
+        json!({"sourceId":42}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        calls.push(request(
+            i as u32 + 2,
+            "tools/call",
+            json!({"name":"project.markers","arguments":args}),
+        ));
+    }
+    let replies = drive(&project, &calls);
+    assert_eq!(
+        replies[1]["result"]["structuredContent"],
+        json!({"markers":[{"id":"a","path":"space here/a.rs","line":1}]})
+    );
+    for reply in &replies[2..4] {
+        assert_eq!(reply["result"]["structuredContent"], json!({"markers":[]}));
+    }
+    assert!(
+        replies[4..]
+            .iter()
+            .all(|reply| reply["result"]["isError"] == true)
+    );
+    assert!(!replies[1].to_string().contains("unpublished fixture"));
+}

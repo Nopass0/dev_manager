@@ -129,6 +129,18 @@ async def check(binary: Path) -> None:
                 for bad in ("", "../a", "A", "a" * 33):
                     rejected = await session.call_tool("project.markers", {"idPrefix": bad})
                     assert rejected.isError
+                by_source = await session.call_tool(
+                    "project.markers", {"sourceId": "src/fixture.rs"}
+                )
+                assert by_source.structuredContent == result.structuredContent
+                no_marker = await session.call_tool(
+                    "project.markers", {"sourceId": "unselected.rs"}
+                )
+                assert no_marker.structuredContent == {"markers": []}
+                forbidden_source = await session.call_tool(
+                    "project.markers", {"sourceId": "../src/fixture.rs"}
+                )
+                assert forbidden_source.isError
                 denied = await session.call_tool("project.markers", {"path": ".env"})
                 assert denied.isError
         assert source.read_bytes() == expected

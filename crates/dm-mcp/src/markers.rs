@@ -21,6 +21,17 @@ pub(crate) fn valid_id(value: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b))
 }
 
+// Validate the syntax only. The matcher never opens or resolves this input;
+// it compares against source IDs already approved at startup.
+pub(crate) fn valid_source_id(value: &str) -> bool {
+    (1..=256).contains(&value.len())
+        && !value.contains([':', '\\'])
+        && !value.chars().any(char::is_control)
+        && value
+            .split('/')
+            .all(|part| !part.is_empty() && !part.starts_with('.'))
+}
+
 pub(crate) fn parse(
     raw: &[String],
     available: impl Fn(&str, usize) -> bool,
