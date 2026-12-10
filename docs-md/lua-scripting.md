@@ -539,3 +539,16 @@ log.info("UI test completed, screenshot saved")
 auto.hotkey({"alt"}, "f4")
 p.wait()
 ```
+
+
+### Кавычки в командах Lua / Quoting Lua shell commands
+
+`dm_os.exec` и `dm_os.spawn` принимают **текст команды оболочки**,
+а не массив аргументов. Например, `dm_os.exec([[python probe.py "with spaces" after]])`
+передаёт два отдельных аргумента после имени скрипта. На Windows текст
+обрабатывает `cmd.exe` без AutoRun, на Linux — `sh`. Не подставляйте
+недоверенный ввод в текст команды.
+
+`dm_os.exec` and `dm_os.spawn` take trusted shell text, not an argv list.
+Put quotes around an argument with spaces. Windows uses `cmd.exe` without
+AutoRun; Linux uses `sh`. Do not interpolate untrusted input into shell text.
