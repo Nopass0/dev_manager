@@ -417,6 +417,10 @@ Dev Manager работает на **Windows и Linux/macOS наравне**. В�
 
 ---
 
+### Локальный MCP для инструментов разработки
+
+[Документация](docs/mcp.md): поиск только в явно выбранных исходниках, чтение по отдельному разрешению, метки по файлу, строкам и префиксу. Записи, исполнения команд и сетевого сервера нет.
+
 ## Лицензия
 
 [MIT](./LICENSE)
@@ -430,4 +434,3 @@ Dev Manager работает на **Windows и Linux/macOS наравне**. В�
 [Issues](https://github.com/Nopass0/dev_manager/issues) с идеями и
 [Pull Requests](https://github.com/Nopass0/dev_manager/pulls).
 </details>
-

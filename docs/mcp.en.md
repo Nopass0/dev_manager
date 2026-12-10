@@ -47,7 +47,7 @@ non-sensitive identifiers, and restart the server to change its snapshot.
 
 To find just one marker, call `project.markers` with `{"id":"entry"}`. It matches the entire ID, so it does not return `entry-next`. For groups, call `project.markers` with `{"idPrefix":"fix-"}`. The case-sensitive prefix uses 1–32 ASCII bytes from the marker ID alphabet. To filter by file, use the exact startup source ID, for example `{"sourceId":"src/main.rs"}`. These filters are mutually exclusive and never open a file. Omitting filters returns all approved markers; no match returns an empty list. Filtering does not enable file or source reads.
 
-Use `{"sourceRange":{"sourceId":"src/main.rs","start":10,"end":20}}` for an inclusive, one-based range in one source. It returns only already approved markers, in ID order. Unknown sources return an empty list. It does not open a file.
+Use `{"sourceRange":{"sourceId":"src/main.rs","start":10,"end":20}}` for an inclusive, one-based range in one source. It returns only already approved markers, in ID order. Unknown sources return an empty list. It does not open a file. Add `"idPrefix":"fix-"` inside `sourceRange` to require both the line interval and that case-sensitive marker prefix. A top-level combination of filters is still rejected.
 
 Call `project.info` or `tools/list` when connecting. `access.sourceExcerpts` tells whether `code.read` is enabled in this session; `access.markerMetadata` tells whether `project.markers` is available. The independent opt-ins are startup-only. `write`, `execute`, and `network` are all false. The object does not grant permissions or contain the root path.
 

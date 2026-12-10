@@ -21,11 +21,11 @@ struct SearchArgs {
     query: String,
     #[serde(default = "default_limit")]
     limit: usize,
-    #[serde(default, rename = "sourceId", deserialize_with = "read_source_id")]
+    #[serde(default, rename = "sourceId", deserialize_with = "present_string")]
     source_id: Option<String>,
 }
 
-fn read_source_id<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<String>, D::Error> {
+fn present_string<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<String>, D::Error> {
     String::deserialize(value).map(Some)
 }
 
@@ -44,16 +44,25 @@ struct MarkerRange {
     source_id: String,
     start: u32,
     end: u32,
+    #[serde(default, rename = "idPrefix", deserialize_with = "present_string")]
+    id_prefix: Option<String>,
 }
 
 impl MarkerRange {
     fn valid(&self) -> bool {
-        markers::valid_source_id(&self.source_id) && self.start != 0 && self.start <= self.end
+        markers::valid_source_id(&self.source_id)
+            && self.start != 0
+            && self.start <= self.end
+            && self.id_prefix.as_deref().is_none_or(markers::valid_id)
     }
 
     fn contains(&self, marker: &markers::Marker) -> bool {
         marker.path == self.source_id
             && u32::try_from(marker.line).is_ok_and(|line| (self.start..=self.end).contains(&line))
+            && self
+                .id_prefix
+                .as_deref()
+                .is_none_or(|prefix| marker.id.starts_with(prefix))
     }
 }
 
@@ -202,7 +211,7 @@ fn dispatch(
             }
             if !project.markers().is_empty() {
                 tools.push(json!({"name":"project.markers","title":"Project markers",
-                    "description":"List local startup markers. Optionally filter by exact ID, ID prefix, or exact startup source ID or inclusive source line range. No source content.",
+                    "description":"List local startup markers. Optionally filter by exact ID, ID prefix, or exact startup source ID or inclusive source line range with an optional marker ID prefix. No source content.",
                     "inputSchema":{"type":"object","properties":{
                         "id":{"type":"string","minLength":1,"maxLength":32,"pattern":"^[a-z][a-z0-9_-]*$"},
                         "idPrefix":{"type":"string","minLength":1,"maxLength":32,"pattern":"^[a-z][a-z0-9_-]*$"},
@@ -210,7 +219,8 @@ fn dispatch(
                         "sourceRange":{"type":"object","properties":{
                             "sourceId":{"type":"string","minLength":1,"maxLength":256},
                             "start":{"type":"integer","minimum":1,"maximum":4294967295u64},
-                            "end":{"type":"integer","minimum":1,"maximum":4294967295u64}
+                            "end":{"type":"integer","minimum":1,"maximum":4294967295u64},
+                            "idPrefix":{"type":"string","minLength":1,"maxLength":32,"pattern":"^[a-z][a-z0-9_-]*$"}
                         },"required":["sourceId","start","end"],"additionalProperties":false}
                     },"maxProperties":1,"additionalProperties":false},
                     "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}));
@@ -288,11 +298,13 @@ fn marker_result(project: &ProjectSnapshot, args: &Value) -> Value {
     };
     if field == "sourceRange" {
         let Ok(range) = serde_json::from_value::<MarkerRange>(value.clone()) else {
-            return tool_error("Use a source ID and two positive inclusive line numbers.");
+            return tool_error(
+                "Use a source ID, two positive inclusive line numbers, and optionally a marker ID prefix.",
+            );
         };
         if !range.valid() {
             return tool_error(
-                "Use an exact startup source ID and a nonempty one-based line range.",
+                "Use an exact startup source ID, a nonempty one-based line range, and optionally a valid ASCII marker ID prefix.",
             );
         }
         let selected: Vec<_> = project
@@ -347,6 +359,7 @@ mod marker_range_tests {
             source_id: "src/a.rs".into(),
             start: 2,
             end: 4,
+            id_prefix: None,
         };
         assert!(range.valid());
         for (path, line, expected) in [
@@ -368,7 +381,8 @@ mod marker_range_tests {
             !MarkerRange {
                 start: 5,
                 end: 4,
-                source_id: "src/a.rs".into()
+                source_id: "src/a.rs".into(),
+                id_prefix: None,
             }
             .valid()
         );
@@ -376,7 +390,8 @@ mod marker_range_tests {
             !MarkerRange {
                 start: 1,
                 end: 1,
-                source_id: "../a.rs".into()
+                source_id: "../a.rs".into(),
+                id_prefix: None,
             }
             .valid()
         );

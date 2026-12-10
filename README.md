@@ -342,6 +342,10 @@ python-microservices, os-qemu.
 
 ---
 
+### Local development MCP
+
+[Documentation](docs/mcp.en.md): search explicitly selected sources, opt in to excerpts separately, or narrow startup markers by file, line range and prefix. No write, execution or network server.
+
 ## Architecture
 
 ```

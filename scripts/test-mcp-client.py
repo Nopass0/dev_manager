@@ -182,6 +182,24 @@ async def check(binary: Path) -> None:
                         }}
                     )
                     assert [m["id"] for m in answer.structuredContent["markers"]] == ids
+                for prefix, first, last, ids in [
+                    ("a", 2, 2, ["a-long"]),
+                    ("a", 1, 2, ["a", "a-long"]),
+                    ("a", 3, 4, []),
+                    ("z", 1, 1, []),
+                ]:
+                    scoped_group = await session.call_tool("project.markers", {
+                        "sourceRange": {"sourceId": "src/fixture.rs", "start": first, "end": last,
+                                        "idPrefix": prefix},
+                    })
+                    assert not scoped_group.isError
+                    assert [m["id"] for m in scoped_group.structuredContent["markers"]] == ids
+                for bad_prefix in (None, "", "Upper", "x" * 33):
+                    invalid_prefix = await session.call_tool("project.markers", {
+                        "sourceRange": {"sourceId": "src/fixture.rs", "start": 1, "end": 2,
+                                        "idPrefix": bad_prefix},
+                    })
+                    assert invalid_prefix.isError
                 for invalid in [
                     {"sourceRange": {"sourceId": "src/fixture.rs", "start": 2, "end": 1}},
                     {"sourceRange": {"sourceId": "src/fixture.rs", "start": 0, "end": 2}},

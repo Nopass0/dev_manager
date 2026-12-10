@@ -484,3 +484,45 @@ fn code_search_can_select_one_exact_snapshot_id() {
         assert_eq!(reply["result"]["isError"], true);
     }
 }
+
+#[test]
+fn marker_range_and_prefix_intersect_without_reading_source() {
+    let tmp = Temp::new();
+    fs::write(
+        tmp.0.join("sample.rs"),
+        "only metadata\nthere are no excerpts\n",
+    )
+    .unwrap();
+    let project = ProjectSnapshot::open(&tmp.0, &["sample.rs".into()])
+        .unwrap()
+        .with_markers(&[
+            "a-before:sample.rs:1".into(),
+            "a-live:sample.rs:2".into(),
+            "b-live:sample.rs:2".into(),
+        ])
+        .unwrap();
+    let scope = |prefix| json!({"sourceRange":{"sourceId":"sample.rs","start":2,"end":2,"idPrefix":prefix}});
+    let replies = drive(
+        &project,
+        &[
+            begin(),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            request(
+                2,
+                "tools/call",
+                json!({"name":"project.markers","arguments":scope(json!("a-"))}),
+            ),
+            request(
+                3,
+                "tools/call",
+                json!({"name":"project.markers","arguments":scope(Value::Null)}),
+            ),
+        ],
+    );
+    assert_eq!(
+        replies[1]["result"]["structuredContent"],
+        json!({"markers":[{"id":"a-live","path":"sample.rs","line":2}]})
+    );
+    assert_eq!(replies[2]["result"]["isError"], true);
+    assert!(!replies[1].to_string().contains("excerpts"));
+}
