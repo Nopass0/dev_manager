@@ -2,6 +2,7 @@
 """Run Lua from a just-built ZIP in an isolated fixture, never install it."""
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -35,30 +36,37 @@ def unpack(archive: Path, binary: Path) -> None:
 def check(binary: Path, workspace: Path) -> None:
     """Check cwd, environment, streams, exit codes, dry run and timeout."""
     win = os.name == "nt"
-    probe = workspace / ("probe.cmd" if win else "probe.sh")
-    if win:
-        probe.write_bytes((
-            '@echo off\r\n'
-            'if not "%~1"=="words with spaces" exit /b 91\r\n'
-            'if not "%DOT_DM_CHECK%"=="ephemeral value" exit /b 92\r\n'
-            'if /i not "%CD%"=="%DOT_DM_CWD%" exit /b 93\r\n'
-            '<nul set /p "=stdout-marker"\r\n'
-            '>&2 <nul set /p "=stderr-marker"\r\n'
-            'exit /b 7\r\n'
-        ).encode("ascii"))
-        command = 'probe.cmd "words with spaces"'
-    else:
-        probe.write_text(
-            '#!/bin/sh\n'
-            'test "$#" = 1 && test "$1" = "words with spaces" || exit 91\n'
-            'test "$DOT_DM_CHECK" = "ephemeral value" || exit 92\n'
-            'test "$(pwd)" = "$DOT_DM_CWD" || exit 93\n'
-            "printf stdout-marker; printf stderr-marker >&2; exit 7\n",
-            encoding="utf-8",
-        )
-        command = 'sh ./probe.sh "words with spaces"'
+    probe = workspace / "probe.py"
+    probe.write_text(
+        """import os, sys
+from pathlib import Path
+
+if sys.argv[1:] != ["words", "with-spaces"]:
+    raise SystemExit(91)
+if os.environ.get("DOT_DM_CHECK") != "ephemeral value":
+    raise SystemExit(92)
+if not Path(os.environ["DOT_DM_CWD"]).samefile(Path.cwd()):
+    raise SystemExit(93)
+sys.stdout.buffer.write(b"stdout-marker")
+sys.stderr.buffer.write(b"stderr-marker")
+raise SystemExit(7)
+""",
+        encoding="utf-8",
+    )
+
+    # CPython was already used to start this smoke test. Inherit a private
+    # PATH prefix so the exact same interpreter is used by the test child.
+    # Keep cmd.exe's command text free of nested quoting and avoid SET /P
+    # console-redirection behavior: the Python probe writes the actual bytes.
+    python = Path(sys.executable).absolute()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", python.name):
+        raise ValueError("unexpected Python executable name for release test")
+    command = f"{python.name} probe.py words with-spaces"
     payload = f'''local child = dm_os.exec([=[{command}]=])
-assert(child.code == 7 and child.stdout == "stdout-marker" and child.stderr == "stderr-marker")
+assert(child.code == 7, string.format("child exit=%d; stdout=%q; stderr=%q",
+  child.code, child.stdout, child.stderr))
+assert(child.stdout == "stdout-marker", string.format("stdout=%q", child.stdout))
+assert(child.stderr == "stderr-marker", string.format("stderr=%q", child.stderr))
 local cwd, expected = dm_os.cwd(), dm_os.getenv("DOT_DM_CWD")
 assert({"cwd:lower() == expected:lower()" if win else "cwd == expected"})
 log.info("PACKAGED_LUA_EXACT_PASS")
@@ -69,6 +77,7 @@ log.info("PACKAGED_LUA_EXACT_PASS")
     (workspace / "dry.lua").write_text('fs.write("dry-wrote", "must not run")\n', encoding="utf-8")
     (workspace / "slow.lua").write_text("dm_os.sleep(15000)\n", encoding="utf-8")
     env = dict(os.environ, DOT_DM_CWD=str(workspace), DOT_DM_CHECK="ephemeral value")
+    env["PATH"] = str(python.parent) + os.pathsep + env.get("PATH", "")
 
     def run(*args: str, timeout: int = 15) -> subprocess.CompletedProcess:
         return subprocess.run([binary, "lua", *args], cwd=workspace, env=env,

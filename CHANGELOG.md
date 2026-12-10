@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- CI: Lua-проверка Windows ZIP использует один контрольный процесс с точными stdout/stderr и отдельной диагностикой кода выхода. / The Windows ZIP Lua smoke uses one deterministic child and reports exit and stream mismatches separately.
+
 - Проверка релиза определяет ОС, архитектуру и ABI текущей сборки без подмены неподдерживаемой цели.
 - В логах дочерних процессов отдельно декодируются строки stdout и stderr: некорректные байты UTF-8 помечаются `�`, следующие строки продолжают поступать. / Child logs replace malformed UTF-8 with `�` and continue reading both streams.
 
