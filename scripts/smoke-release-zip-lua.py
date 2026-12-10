@@ -42,7 +42,7 @@ def check(binary: Path, workspace: Path) -> None:
 import os, sys
 from pathlib import Path
 
-if sys.argv[1:] != ["words", "with-spaces"]:
+if sys.argv[1:] != ["with spaces", "after"]:
     raise SystemExit(91)
 if os.environ.get("DOT_DM_CHECK") != "ephemeral value":
     raise SystemExit(92)
@@ -57,12 +57,12 @@ raise SystemExit(7)
 
     # CPython was already used to start this smoke test. Inherit a private
     # PATH prefix so the exact same interpreter is used by the test child.
-    # Keep cmd.exe's command text free of nested quoting and avoid SET /P
-    # console-redirection behavior: the Python probe writes the actual bytes.
+    # Leave the executable token unquoted and quote just the argument with
+    # spaces. The Python probe verifies argument boundaries and writes bytes.
     python = Path(sys.executable).absolute()
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", python.name):
         raise ValueError("unexpected Python executable name for release test")
-    command = f"{python.name} probe.py words with-spaces"
+    command = f'{python.name} probe.py "with spaces" after'
     payload = f'''local child = dm_os.exec([=[{command}]=])
 assert(child.code == 7, string.format("child exit=%d; stdout=%q; stderr=%q",
   child.code, child.stdout, child.stderr))
@@ -126,7 +126,7 @@ def main() -> None:
     with TemporaryDirectory(prefix="dm-release-proof-") as temp:
         root = Path(temp)
         binary = root / ("dm.exe" if os.name == "nt" else "dm")
-        workspace = root / "workspace with space"
+        workspace = root / "workspace with space пример"
         workspace.mkdir()
         unpack(archive, binary)
         check(binary, workspace)

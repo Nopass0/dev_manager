@@ -81,3 +81,5 @@ Both packaged Lua checks include independent negative controls for wrong
 arguments, environment and current directory. Each must return its own
 nonzero child code without the success markers. The check does not install
 or update the application.
+
+Before upload, the ZIP smoke starts the CLI in a disposable working directory with spaces and Cyrillic text. The child checks that `"with spaces"` is one argument and the following argument is still separate.
