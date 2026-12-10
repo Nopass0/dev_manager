@@ -81,6 +81,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           bash scripts/package-linux-release.sh target/release/dm
+          bash scripts/test-package-linux-release.sh target/release/dm
       - name: Smoke test packaged Lua CLI (Linux)
         if: runner.os == 'Linux'
         shell: bash

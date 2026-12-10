@@ -64,3 +64,15 @@ It then runs a Lua smoke test from the unpacked binary. This checks the CI
 artifact, not compatibility with every glibc version or a published release.
 
 Before uploading the Windows release artifact in CI, an isolated Lua smoke test runs the executable copied from the just-built ZIP: two distinct arguments, a working directory containing spaces, environment, exact stdout and stderr bytes, failure, dry-run and an external timeout. Quoted Windows shell arguments are not covered by this check. This does not run the updater or install anything.
+
+
+GNU/Linux CI normalizes archive timestamps and ownership and omits the gzip
+filename and timestamp. With the same binary bytes and the same GNU
+tar/gzip versions, the archive is byte-for-byte reproducible. After checking
+the executable, the script publishes the complete archive in the current
+directory using a hard link. It rejects any existing destination, including
+a symlink or directory. Use an empty output directory on a filesystem that
+supports hard links. CI compares two copies of the same binary with
+different source timestamps and modes, checks failure without output
+replacement, and runs Lua from the freshly unpacked artifact. It does not
+publish a release or perform an update.
