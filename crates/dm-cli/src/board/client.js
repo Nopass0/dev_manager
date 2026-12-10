@@ -99,7 +99,7 @@ function filterCards() {
     : '';
 }
 
-function render(focusId) {
+function render() {
   for (const column of columns) {
     const status = column.dataset.status;
     const list = document.getElementById(status);
@@ -165,7 +165,6 @@ function render(focusId) {
         stopDragScroll();
         clearMarker();
       });
-      if (focusId === task.id) card.focus();
     });
   }
 }
@@ -319,9 +318,19 @@ async function load(focusId) {
   if (!response.ok) throw new Error('load');
   tasks = await response.json();
   loaded = true;
+  // A slow save must not take focus back from a control the user started
+  // using while the request was pending. Removed card elements can be replaced.
+  const focused = document.activeElement;
+  const restore = focused === document.body || !!focused?.closest('.card');
   refreshTagOptions();
-  render(focusId);
+  render();
   filterCards();
+  if (focusId && restore) {
+    const replacement = [...document.querySelectorAll('.card')].find(
+      card => card.dataset.id === focusId && !card.hidden,
+    );
+    (replacement || search).focus();
+  }
 }
 
 async function editCard(id, payload) {

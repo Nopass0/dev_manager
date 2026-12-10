@@ -39,7 +39,7 @@ Light and dark themes in Chromium at 390 px:
 
 ### Card order
 
-On desktop, drag a card before another card or to the end of a column. The insertion marker previews the target. Use the arrow buttons or destination buttons without dragging. The board shows the new order only after a successful save and keeps the old list on failure. On a touchscreen, drag by the ⠿ handle: swiping on the card body scrolls the page. Cancelling a gesture does not change the board. Editing from multiple server processes is not supported yet.
+On desktop, drag a card before another card or to the end of a column. The insertion marker previews the target. Use the arrow buttons or destination buttons without dragging. The board shows the new order only after a successful save and keeps the old list on failure. If you start typing in the board search while a move saves, the refresh preserves the input focus. On a touchscreen, drag by the ⠿ handle: swiping on the card body scrolls the page. Cancelling a gesture does not change the board. Editing from multiple server processes is not supported yet.
 
 ![Board after moving cards and reloading](../../assets/kanban-ordered-move.png)
 

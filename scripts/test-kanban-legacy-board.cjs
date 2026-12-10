@@ -305,6 +305,40 @@ async function run(binary) {
       await page.locator('#todo .title').getByText(title, { exact: true }).waitFor();
       assert.equal((await readTasks()).filter(task => task.title === title && task.status === 'todo').length, 1);
     }
+    // A direct move updates the real board while the user starts searching.
+    // No synthetic response is supplied; hold only this one request.
+    const nextRow = (await readTasks()).find(task => task.title === nextTitle);
+    const moving = page.locator('[data-id="' + nextRow.id + '"]');
+    const moveUrl = origin + '/api/move/' + nextRow.id + '/doing';
+    let releaseMove;
+    let markMove;
+    const delayed = new Promise(resolve => { releaseMove = resolve; });
+    const moveReached = new Promise(resolve => { markMove = resolve; });
+    const boardSearch = page.getByRole('searchbox', {name: 'Поиск по названиям'});
+    await page.route(moveUrl, async route => {
+      markMove();
+      await delayed;
+      await route.continue();
+    });
+    try {
+      await moving.getByRole('button', {name: 'Переместить в Doing', exact: true}).click();
+      await moveReached;
+      await boardSearch.fill('Следующая');
+      const received = page.waitForResponse(response => response.url() === moveUrl);
+      releaseMove();
+      assert.equal((await received).status(), 200);
+      await page.locator('#doing [data-id="' + nextRow.id + '"]:visible').waitFor();
+      assert.equal(await boardSearch.evaluate(node => document.activeElement === node), true);
+      assert.equal(await boardSearch.inputValue(), 'Следующая');
+    } finally {
+      releaseMove();
+      await page.unroute(moveUrl);
+    }
+    await boardSearch.press('Escape');
+    await moving.getByRole('button', {name: 'Переместить в Todo', exact: true}).press('Enter');
+    const movedBack = page.locator('#todo [data-id="' + nextRow.id + '"]:visible');
+    await movedBack.waitFor();
+    assert.equal(await movedBack.evaluate(node => document.activeElement === node), true);
     assert.deepEqual(await fs.readdir(dir), ['board.json']);
     assert.deepEqual(errors, []);
     console.log('PASS: reset restores all columns and keeps the draft and focus; metadata and Unicode tag/title filters on desktop/mobile without writes, actual failed save retains bytes, exact drag on retry, reload, checksum, edit persistence and conflict rejection; queued creation draft survives a delayed save');
