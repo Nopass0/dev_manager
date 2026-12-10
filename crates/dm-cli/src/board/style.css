@@ -62,20 +62,20 @@ h1 { color:var(--heading); margin-bottom:4px; }
 .card button { font-size:11px; padding:3px 8px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--muted); cursor:pointer; }
 .card button:hover { background:var(--hover); color:var(--text); }
 .card button.del { color:var(--danger); }
-#move-dialog { margin:auto; width:min(420px,calc(100% - 32px)); max-height:calc(100% - 32px);
+:is(#move-dialog, #edit-dialog) { margin:auto; width:min(420px,calc(100% - 32px)); max-height:calc(100% - 32px);
   overflow:auto; color:var(--text); background:var(--panel); padding:22px;
   border:1px solid var(--outline); border-radius:14px; }
-#move-dialog::backdrop { background:var(--overlay); }
-#move-dialog h2 { font-size:20px; }
+:is(#move-dialog, #edit-dialog)::backdrop { background:var(--overlay); }
+:is(#move-dialog, #edit-dialog) h2 { font-size:20px; }
 #move-subject { margin:6px 0 16px; color:var(--secondary); overflow-wrap:anywhere; }
 #move-dialog label { display:block; margin-top:12px; }
-#move-dialog select, #move-dialog button { min-height:44px; padding:6px 10px; border-radius:6px;
+#move-dialog select, :is(#move-dialog, #edit-dialog) button { min-height:44px; padding:6px 10px; border-radius:6px;
   font:inherit; background:var(--canvas); color:var(--text); border:1px solid var(--outline); }
 #move-dialog select { display:block; width:100%; max-width:100%; margin-top:4px; }
-#move-dialog select:focus-visible, #move-dialog button:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
-#move-dialog button:disabled { opacity:.65; }
-#move-dialog .move-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
-#move-error { min-height:1.5rem; color:var(--warning); margin:10px 0; overflow-wrap:anywhere; }
+:is(#move-dialog, #edit-dialog) :is(select, button, input, textarea):focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+:is(#move-dialog, #edit-dialog) button:disabled { opacity:.65; }
+:is(#move-dialog, #edit-dialog) .move-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+#move-error, #edit-error:not(:empty) { min-height:1.5rem; color:var(--warning); margin:10px 0; overflow-wrap:anywhere; }
 
 .board-header { display:flex; justify-content:space-between; align-items:start; flex-wrap:wrap; gap:10px 24px; margin-bottom:16px; }
 .board-header .sub { margin-bottom:0; }
@@ -96,3 +96,13 @@ h1 { color:var(--heading); margin-bottom:4px; }
 .card-description { white-space: pre-wrap; }
 .card-details ul { display: flex; gap: 0.3rem; flex-wrap: wrap; list-style: none; padding: 0; margin: 0.45rem 0; }
 .card-details li { border: 1px solid currentColor; border-radius: 0.7rem; padding: 0.08rem 0.42rem; max-width: 100%; }
+
+/* Card editing uses the same modal and focus styling as keyboard moves. */
+#edit-dialog form { display:grid; gap:12px; }
+#edit-dialog label { display:grid; gap:5px; }
+#edit-dialog :is(input,textarea) {
+  min-width:0; width:100%; min-height:44px; padding:8px 10px; font:inherit;
+  color:var(--text); background:var(--canvas); border:1px solid var(--outline); border-radius:6px;
+}
+#edit-dialog textarea { resize:vertical; }
+#edit-submit:not(:disabled) { background:var(--accent); color:var(--button-text); }

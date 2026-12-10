@@ -57,6 +57,10 @@ Use “Move…” to select a destination and exact insertion point with the key
 
 Cards with existing descriptions, labels or nonzero priorities show a collapsed Details section. Open it with the keyboard, mouse or touch. Opening it does not edit the card, write the project file or change the order. Name search remains title-only. The separate **Label** list uses existing card labels (case-insensitive and Unicode-normalized) and can be combined with title search. Reset both to move or delete cards; selecting a label never writes to the board.
 
+**Edit** remains available on filtered cards. It saves only the title (up to 512 UTF-8 bytes) and description (up to 4096 bytes), preserving the ID, position, labels and priority. If another tab changed the text, the form keeps your draft and blocks overwriting the newer text. Copy what you need and reopen the card.
+
+![Actual local board: card editor in Chromium at 390 px](../../assets/kanban-card-edit-mobile.webp)
+
 [Actual 390 px Chromium capture with an active label filter](../../assets/kanban-tag-filter-mobile.webp).
 
 ![Live local board: legacy card details opened at 390 px](../../assets/kanban-card-details.webp)

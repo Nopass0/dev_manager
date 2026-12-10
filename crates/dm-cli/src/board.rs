@@ -4,13 +4,15 @@
 //! Сервер без внешних зависимостей: raw TCP + встроенный HTML/JS.
 
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+mod edit;
 mod order;
+mod request;
 use order::MoveError;
 
 /// Порт по умолчанию для kanban-сервера.
@@ -179,18 +181,18 @@ fn handle_request(
     board_path: &PathBuf,
     gate: &Mutex<()>,
 ) -> std::io::Result<()> {
-    let mut buf = [0u8; 8192];
-    let n = stream.read(&mut buf).unwrap_or(0);
-    let req_str = String::from_utf8_lossy(&buf[..n]);
-    let (method, path) = parse_request_line(&req_str);
-
-    // Read/modify/save is one transaction for concurrent requests to this server.
-    // Do not hold the board lock while reading or writing the socket.
-    let (status, body, content_type) = {
-        let _transaction = gate
-            .lock()
-            .map_err(|_| std::io::Error::other("board lock failed"))?;
-        board_response(&method, &path, board_path)
+    let timeout = Some(std::time::Duration::from_secs(3));
+    stream.set_read_timeout(timeout)?;
+    stream.set_write_timeout(timeout)?;
+    // Receive and validate the request before taking the board lock.
+    let (status, body, content_type) = match request::read(&mut stream) {
+        Ok((method, path, body)) => {
+            let _transaction = gate
+                .lock()
+                .map_err(|_| std::io::Error::other("board lock failed"))?;
+            board_response_with_body(&method, &path, &body, board_path)
+        }
+        Err(_) => ("400 Bad Request", "{}".into(), "application/json"),
     };
     let resp = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -201,9 +203,19 @@ fn handle_request(
     Ok(())
 }
 
+#[cfg(test)]
 fn board_response(
     method: &str,
     path: &str,
+    board_path: &PathBuf,
+) -> (&'static str, String, &'static str) {
+    board_response_with_body(method, path, &[], board_path)
+}
+
+fn board_response_with_body(
+    method: &str,
+    path: &str,
+    body: &[u8],
     board_path: &PathBuf,
 ) -> (&'static str, String, &'static str) {
     const JSON: &str = "application/json";
@@ -258,6 +270,10 @@ fn board_response(
                 Err(MoveError::MissingCard) => ("404 Not Found", "{}".into(), JSON),
                 Err(MoveError::StaleTarget) => ("409 Conflict", "{}".into(), JSON),
             }
+        }
+        ("POST", p) if p.starts_with("/api/edit/") => {
+            let id = url_decode(&p["/api/edit/".len()..]);
+            edit::response(&id, body, &mut board, board_path)
         }
         ("POST", p) if p.starts_with("/api/delete/") => {
             let id = url_decode(&p["/api/delete/".len()..]);
@@ -387,13 +403,27 @@ fn render_html() -> String {
     </div>
   </form>
 </dialog>
+<dialog id="edit-dialog" aria-labelledby="edit-title">
+  <form>
+    <h2 id="edit-title">Редактировать карточку</h2>
+    <label>Название <input id="edit-card-title" required maxlength="512"></label>
+    <label>Описание <textarea id="edit-card-description" rows="5" maxlength="4096"></textarea></label>
+    <p id="edit-error" role="status"></p>
+    <div class="move-actions">
+      <button id="edit-cancel" type="button">Отмена</button>
+      <button id="edit-submit" type="submit" disabled>Сохранить</button>
+    </div>
+  </form>
+</dialog>
 <script>{move_dialog}
+{edit_dialog}
 {card_details}
 {client}</script>
 </body></html>"#,
         appearance = include_str!("board/appearance.js"),
         style = include_str!("board/style.css"),
         move_dialog = include_str!("board/move_dialog.js"),
+        edit_dialog = include_str!("board/edit_dialog.js"),
         card_details = include_str!("board/card_details.js"),
         client = include_str!("board/client.js")
     )

@@ -22,6 +22,8 @@ const openMoveDialog = bindMoveDialog({
   report: () => message.textContent,
 });
 
+const openEditDialog = bindEditDialog({save: editCard});
+
 function clearMarker() {
   if (marker) marker.classList.remove('drop-before', 'drop-end');
   marker = null;
@@ -72,7 +74,7 @@ function filterCards() {
     for (const card of cards) {
       card.hidden = !card.dataset.titleKey.includes(query) || (tag !== '' && !cardTags.get(card).has(tag));
       card.draggable = !filtering;
-      for (const button of card.querySelectorAll('button')) button.disabled = filtering;
+      for (const button of card.querySelectorAll('button:not(.edit-card)')) button.disabled = filtering;
       if (!card.hidden) shown++;
     }
     column.querySelector('.column-count').textContent = filtering
@@ -118,6 +120,11 @@ function render(focusId) {
       }
       actions.append(cardAction('Переместить…', 'Переместить в выбранную позицию',
         event => { if (!busy && !dragged && !touchDrag) openMoveDialog(task, event.currentTarget); }));
+      const edit = cardAction('Изменить', 'Редактировать карточку', event => {
+        if (!busy && !dragged && !touchDrag) openEditDialog(task, event.currentTarget);
+      });
+      edit.className = 'edit-card';
+      actions.append(edit);
       const remove = cardAction('✕', 'Удалить карточку', () => mutate('/api/delete/' + encodeURIComponent(task.id)));
       remove.className = 'del';
       actions.append(remove);
@@ -309,6 +316,33 @@ async function load(focusId) {
   refreshTagOptions();
   render(focusId);
   filterCards();
+}
+
+async function editCard(id, payload) {
+  if (busy) return 'failed';
+  busy = true;
+  message.textContent = '';
+  try {
+    const response = await fetch('/api/edit/' + encodeURIComponent(id), {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+    });
+    if (response.status === 409 || response.status === 404) {
+      try { await load(); } catch { message.textContent = 'Не удалось обновить доску. Перезагрузите страницу.'; }
+      return 'stale';
+    }
+    if (!response.ok) return 'failed';
+    try {
+      await load();
+      return 'saved';
+    } catch {
+      message.textContent = 'Изменение сохранено, но доска не обновилась. Перезагрузите страницу.';
+      return 'saved-refresh-failed';
+    }
+  } catch {
+    return 'failed';
+  } finally {
+    busy = false;
+  }
 }
 
 async function mutate(path, focusId, onConflict) {

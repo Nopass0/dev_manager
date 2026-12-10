@@ -111,7 +111,7 @@ async function run(binary) {
     await search.fill('старый');
     assert.deepEqual(await titles(), [a.title]);
     assert.deepEqual(await page.locator('.column-count').allTextContents(), ['1/2', '0/1', '0/1']);
-    assert.equal(await page.locator('.card:visible button:enabled').count(), 0);
+    assert.equal(await page.locator('.card:visible button:enabled:not(.edit-card)').count(), 0);
     assert.equal(await page.locator('.card:visible[draggable=true]').count(), 0);
     await unchanged();
     await search.press('Escape');
@@ -139,6 +139,18 @@ async function run(binary) {
     if (process.env.DM_BOARD_TAG_SCREENSHOT) {
       await phone.screenshot({ path: process.env.DM_BOARD_TAG_SCREENSHOT, animations: 'disabled' });
     }
+    await phone.locator('[data-id=t8] .edit-card').tap();
+    const mobileEdit = phone.locator('#edit-dialog[open]');
+    await mobileEdit.waitFor();
+    const modal = await mobileEdit.boundingBox();
+    assert.ok(modal.x >= 12 && modal.x + modal.width <= 378, 'Edit modal has side margins on a small viewport');
+    assert.ok((await phone.locator('#edit-cancel').boundingBox()).height >= 44);
+    assert.equal(await phone.locator('#edit-card-title').inputValue(), a.title);
+    assert.equal(await phone.locator('#edit-card-description').inputValue(), a.description);
+    if (process.env.DM_BOARD_EDIT_SCREENSHOT) {
+      await phone.screenshot({ path: process.env.DM_BOARD_EDIT_SCREENSHOT, animations: 'disabled' });
+    }
+    await phone.locator('#edit-cancel').tap();
     await phone.close();
     await unchanged();
 
@@ -192,9 +204,40 @@ async function run(binary) {
     await page.reload();
     await page.locator('#todo [data-id=t12]').waitFor();
     assert.equal(JSON.parse((await fs.readFile(board, 'utf8')).split('\n').slice(1).join('\n')).last_issued_id, 12);
+    await stale.locator('[data-id=t8] .edit-card').click();
+    await stale.locator('#edit-card-title').fill('Устаревший черновик');
+    await page.locator('[data-id=t8] .edit-card').press('Enter');
+    assert.equal(await page.locator('#edit-card-title').inputValue(), a.title);
+    await page.locator('#edit-card-title').fill('План на выпуск');
+    await page.locator('#edit-card-description').fill('Строка с <тегом>\nВторая строка');
+    const editRequest = (tab, action) => Promise.all([
+      tab.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/edit/t8'),
+      action(),
+    ]).then(([response]) => response.status());
+    const failedEdit = path.join(dir, '.board-' + proc.pid + '-4.tmp');
+    const beforeEdit = await fs.readFile(board, 'utf8');
+    await fs.writeFile(failedEdit, 'keep', { flag: 'wx' });
+    assert.equal(await editRequest(page, () => page.locator('#edit-submit').click()), 500);
+    await page.locator('#edit-error').getByText('Изменение не подтверждено.', { exact: false }).waitFor();
+    assert.equal(await page.locator('#edit-card-title').inputValue(), 'План на выпуск');
+    assert.equal(await fs.readFile(board, 'utf8'), beforeEdit);
+    await fs.unlink(failedEdit);
+    assert.equal(await editRequest(page, () => page.locator('#edit-submit').click()), 200);
+    await page.locator('#edit-dialog[open]').waitFor({ state: 'detached' });
+    assert.equal(await page.locator(':focus').getAttribute('aria-label'), 'Редактировать карточку');
+    await page.reload();
+    await page.locator('[data-id=t8] .title').getByText('План на выпуск').waitFor();
+    const edited = (await readTasks()).find(task => task.id === a.id);
+    assert.deepEqual(edited, {...a, status: 'doing', title: 'План на выпуск', description: 'Строка с <тегом>\nВторая строка'});
+    assert.deepEqual(await order('doing'), ['t8', 't3']);
+    assert.equal(await editRequest(stale, () => stale.locator('#edit-submit').click()), 409);
+    await stale.locator('#edit-error').getByText('Карточка изменилась', { exact: false }).waitFor();
+    assert.equal(await stale.locator('#edit-card-title').inputValue(), 'Устаревший черновик');
+    assert.equal(await stale.locator('#edit-submit').isDisabled(), true);
+    assert.deepEqual((await readTasks()).find(task => task.id === a.id), edited);
     assert.deepEqual(await fs.readdir(dir), ['board.json']);
     assert.deepEqual(errors, []);
-    console.log('PASS: metadata and Unicode tag/title filters on desktop/mobile without writes, actual failed save retains bytes, exact drag on retry, reload, checksum and stale-tab rejection');
+    console.log('PASS: metadata and Unicode tag/title filters on desktop/mobile without writes, actual failed save retains bytes, exact drag on retry, reload, checksum, edit persistence and conflict rejection');
   } finally {
     try {
       if (browser) await browser.close();
