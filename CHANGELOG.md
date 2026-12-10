@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- MCP: буквальный поиск внутри диапазона строк выбранного файла. / Limit a literal search to an inclusive line range in the selected file.
+
 - MCP: фильтр меток по префиксу внутри диапазона строк. / Filter startup markers by prefix within a source line range.
 
 - В логах дочерних процессов отдельно декодируются строки stdout и stderr: некорректные байты UTF-8 помечаются `�`, следующие строки продолжают поступать. / Child logs replace malformed UTF-8 with `�` and continue reading both streams.

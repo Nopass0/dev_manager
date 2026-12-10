@@ -526,3 +526,69 @@ fn marker_range_and_prefix_intersect_without_reading_source() {
     assert_eq!(replies[2]["result"]["isError"], true);
     assert!(!replies[1].to_string().contains("excerpts"));
 }
+
+#[test]
+fn literal_search_can_bound_one_snapshot_to_inclusive_lines() {
+    let temp = Temp::new();
+    fs::write(
+        temp.0.join("source.rs"),
+        "needle\r\nя needle needle\r\nneedle\r\n",
+    )
+    .unwrap();
+    fs::write(temp.0.join("unselected.rs"), "needle\n").unwrap();
+    let snapshot = ProjectSnapshot::open(&temp.0, &["source.rs".into()]).unwrap();
+    fs::write(temp.0.join("source.rs"), "replaced after startup\n").unwrap();
+    let call = |id, arguments| {
+        request(
+            id,
+            "tools/call",
+            json!({"name":"code.search","arguments":arguments}),
+        )
+    };
+    let scope = |start, end, limit| json!({"query":"needle","sourceId":"source.rs","lineRange":{"start":start,"end":end},"limit":limit});
+    let replies = drive(
+        &snapshot,
+        &[
+            begin(),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            call(1, scope(2, 2, 2)),
+            call(2, scope(2, 2, 1)),
+            call(3, scope(3, 99, 1)),
+            call(4, scope(99, 99, 1)),
+            call(5, scope(2, 1, 2)),
+            call(6, scope(0, 2, 2)),
+            call(
+                7,
+                json!({"query":"needle","sourceId":"source.rs","lineRange":null}),
+            ),
+            call(8, json!({"query":"needle","lineRange":{"start":1,"end":2}})),
+            call(
+                9,
+                json!({"query":"needle","sourceId":"unselected.rs","lineRange":{"start":1,"end":2}}),
+            ),
+        ],
+    );
+    let matches = json!([
+        {"path":"source.rs","line":2,"column":3},
+        {"path":"source.rs","line":2,"column":10},
+    ]);
+    assert_eq!(
+        replies[1]["result"]["structuredContent"],
+        json!({"matches":matches,"truncated":false})
+    );
+    assert_eq!(
+        replies[2]["result"]["structuredContent"],
+        json!({"matches":[matches[0]],"truncated":true})
+    );
+    assert_eq!(
+        replies[3]["result"]["structuredContent"],
+        json!({"matches":[{"path":"source.rs","line":3,"column":1}],"truncated":false})
+    );
+    assert_eq!(
+        replies[4]["result"]["structuredContent"],
+        json!({"matches":[],"truncated":false})
+    );
+    for reply in &replies[5..] {
+        assert_eq!(reply["result"]["isError"], true);
+    }
+}

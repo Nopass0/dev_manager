@@ -89,6 +89,21 @@ async def check(binary: Path) -> None:
                     "query": "needle", "sourceId": "src/with space.rs",
                 })
                 assert repeated.structuredContent == found.structuredContent
+                bounded = await session.call_tool("code.search", {
+                    "query": "needle", "sourceId": "src/fixture.rs",
+                    "lineRange": {"start": 2, "end": 2}, "limit": 2,
+                })
+                assert bounded.structuredContent == {
+                    "matches": [{"path": "src/fixture.rs", "line": 2, "column": 1},
+                                {"path": "src/fixture.rs", "line": 2, "column": 8}],
+                    "truncated": False,
+                }
+                for args in (
+                    {"lineRange": {"start": 1, "end": 2}},
+                    {"sourceId": "src/fixture.rs", "lineRange": None},
+                    {"sourceId": "src/fixture.rs", "lineRange": {"start": 2, "end": 1}},
+                ):
+                    assert (await session.call_tool("code.search", {"query": "needle", **args})).isError
                 absent = await session.call_tool("code.search", {
                     "query": "modified", "sourceId": "src/with space.rs",
                 })

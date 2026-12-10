@@ -32,7 +32,9 @@ just to complete a search.
   `{"query":"needle","sourceId":"src/fixture.rs","limit":2}`. A match is a
   relative path and 1-based line and Unicode column, not the line text. When
   `truncated` is true, scope the query further or raise its limit within the
-  documented bounds; do not treat results as exhaustive.
+  documented bounds; do not treat results as exhaustive. For a local region,
+  pass `lineRange` with inclusive one-based `start` and `end`, plus the
+  already verified exact `sourceId`. This does not grant excerpt access.
 - For approved markers, use `project.markers` only when listed, with an exact
   ID or a prefix. For both a file interval and a prefix, use
   `{"sourceRange":{"sourceId":"src/fixture.rs","start":1,"end":2,"idPrefix":"entry"}}`.

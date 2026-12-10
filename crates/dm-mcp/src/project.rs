@@ -203,18 +203,23 @@ impl ProjectSnapshot {
     }
 
     /// Search a literal in the startup snapshot, optionally restricting the
-    /// scan to an exact source ID. An unknown ID or invalid query returns None;
+    /// scan to an exact source ID and an inclusive one-based line range.
+    /// Unknown IDs, reversed ranges or invalid queries return None;
     /// an authorized file with no matching text returns an empty result.
     pub(crate) fn search(
         &self,
         query: &str,
         limit: usize,
         source_id: Option<&str>,
+        line_range: Option<std::ops::RangeInclusive<usize>>,
     ) -> Option<SearchResult<'_>> {
         if query.is_empty()
             || query.len() > MAX_QUERY_BYTES
             || query.chars().any(char::is_control)
             || !(1..=MAX_RESULTS).contains(&limit)
+            || line_range
+                .as_ref()
+                .is_some_and(|range| source_id.is_none() || *range.start() == 0 || range.is_empty())
         {
             return None;
         }
@@ -228,9 +233,11 @@ impl ProjectSnapshot {
             }
             None => &self.files[..],
         };
+        let start = line_range.as_ref().map_or(1, |r| *r.start());
+        let end = line_range.as_ref().map_or(usize::MAX, |r| *r.end());
         let mut matches = Vec::with_capacity(limit);
         for (path, text) in files {
-            for (i, line) in text.lines().enumerate() {
+            for (i, line) in text.lines().enumerate().take(end).skip(start - 1) {
                 for (start, _) in line.match_indices(query) {
                     if matches.len() == limit {
                         return Some(SearchResult {

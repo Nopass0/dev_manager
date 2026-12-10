@@ -55,3 +55,7 @@ See also the [checked local agent workflow](agent-local-workflow.md) (Russian).
 
 Pass an optional exact, case-sensitive startup source ID to `code.search`, for example `{"query":"needle","sourceId":"src/with space.rs"}`. Unknown IDs are rejected, never opened as paths, and a valid source without matches returns an empty list.
 Reusable agent instructions: [Dev Manager skill](../skills/dev-manager/SKILL.md).
+
+To narrow the search to a section, also supply an inclusive one-based `lineRange`. A range requires an exact `sourceId`. Lines after EOF contribute no matches; `truncated` counts only matches within the selected range.
+
+`{"query":"needle","sourceId":"src/fixture.rs","lineRange":{"start":2,"end":4}}`
