@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- Обновлён `serde_json` до 1.0.157, чтобы включить опубликованные исправления безопасности. / Updated `serde_json` to 1.0.157 for published security fixes.
+
 - В логах дочерних процессов отдельно декодируются строки stdout и stderr: некорректные байты UTF-8 помечаются `�`, следующие строки продолжают поступать. / Child logs replace malformed UTF-8 with `�` and continue reading both streams.
 
 - Предпросмотр `dm lua -e` и `--dry-run` сохраняет целые символы UTF-8 на границе строки.
