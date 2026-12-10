@@ -63,7 +63,7 @@ Linux CI checks the ELF header, the x86-64 GNU interpreter, and the
 It then runs a Lua smoke test from the unpacked binary. This checks the CI
 artifact, not compatibility with every glibc version or a published release.
 
-Before uploading the Windows release artifact in CI, an isolated Lua smoke test runs the executable copied from the just-built ZIP: two distinct arguments, a working directory containing spaces, environment, exact stdout and stderr bytes, failure, dry-run and an external timeout. Quoted Windows shell arguments are not covered by this check. This does not run the updater or install anything.
+Before uploading the Windows release artifact in CI, an isolated Lua smoke test runs the executable copied from the just-built ZIP: two distinct arguments, a working directory containing spaces, environment, exact UTF-8 bytes, including Cyrillic, in stdout and stderr, failure, dry-run and an external timeout. Quoted Windows shell arguments are not covered by this check. This does not run the updater or install anything.
 
 
 GNU/Linux CI normalizes archive timestamps and ownership and omits the gzip

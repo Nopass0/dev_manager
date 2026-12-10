@@ -38,7 +38,8 @@ def check(binary: Path, workspace: Path) -> None:
     win = os.name == "nt"
     probe = workspace / "probe.py"
     probe.write_text(
-        """import os, sys
+        """# -*- coding: utf-8 -*-
+import os, sys
 from pathlib import Path
 
 if sys.argv[1:] != ["words", "with-spaces"]:
@@ -47,8 +48,8 @@ if os.environ.get("DOT_DM_CHECK") != "ephemeral value":
     raise SystemExit(92)
 if not Path(os.environ["DOT_DM_CWD"]).samefile(Path.cwd()):
     raise SystemExit(93)
-sys.stdout.buffer.write(b"stdout-marker")
-sys.stderr.buffer.write(b"stderr-marker")
+sys.stdout.buffer.write("stdout-marker: привет".encode("utf-8"))
+sys.stderr.buffer.write("stderr-marker: проверка".encode("utf-8"))
 raise SystemExit(7)
 """,
         encoding="utf-8",
@@ -65,8 +66,8 @@ raise SystemExit(7)
     payload = f'''local child = dm_os.exec([=[{command}]=])
 assert(child.code == 7, string.format("child exit=%d; stdout=%q; stderr=%q",
   child.code, child.stdout, child.stderr))
-assert(child.stdout == "stdout-marker", string.format("stdout=%q", child.stdout))
-assert(child.stderr == "stderr-marker", string.format("stderr=%q", child.stderr))
+assert(child.stdout == "stdout-marker: привет", string.format("stdout=%q", child.stdout))
+assert(child.stderr == "stderr-marker: проверка", string.format("stderr=%q", child.stderr))
 local cwd, expected = dm_os.cwd(), dm_os.getenv("DOT_DM_CWD")
 assert({"cwd:lower() == expected:lower()" if win else "cwd == expected"})
 log.info("PACKAGED_LUA_EXACT_PASS")

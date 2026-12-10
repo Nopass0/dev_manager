@@ -12,15 +12,15 @@ test "$#" = 1
 test "$1" = 'words with spaces'
 test "$DOT_DM_CHECK" = 'ephemeral value'
 test "$(pwd)" = "$DOT_DM_CWD"
-printf 'stdout-marker'
-printf 'stderr-marker' >&2
+printf 'stdout-marker: привет'
+printf 'stderr-marker: проверка' >&2
 exit 7
 EOF
 cat > verify.lua <<'EOF'
 local ok = dm_os.exec("sh ./probe.sh 'words with spaces'")
 assert(ok.code == 7)
-assert(ok.stdout == "stdout-marker")
-assert(ok.stderr == "stderr-marker")
+assert(ok.stdout == "stdout-marker: привет")
+assert(ok.stderr == "stderr-marker: проверка")
 assert(dm_os.cwd() == dm_os.getenv("DOT_DM_CWD"))
 log.info("LUA_EXACT_PASS")
 EOF
