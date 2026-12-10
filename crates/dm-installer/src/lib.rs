@@ -30,6 +30,7 @@
 //! Все операции с PATH идемпотентны: повторный запуск не дублирует записи.
 
 pub mod archive_check;
+pub mod linux_image;
 pub mod release_plan;
 pub mod scripts;
 pub mod signed_manifest;

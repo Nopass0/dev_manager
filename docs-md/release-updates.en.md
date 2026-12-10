@@ -50,3 +50,10 @@ A separate read-only header check distinguishes an AMD64 PE32+ console EXE
 from another architecture or a DLL and bounds its headers and section table.
 It does not extract ZIP entries, verify Authenticode or start an update.
 See the [PE format specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format).
+
+A separate Linux preflight checks the candidate member's ELF64 x86-64
+header and bounded program table. The entry point must be in a file-backed
+executable load segment. This neither verifies Linux/glibc compatibility
+nor reads a tarball, runs the program or enables an update.
+See the [ELF header](https://gabi.xinuos.com/elf/02-eheader.html) and
+[program header](https://gabi.xinuos.com/elf/07-pheader.html) specifications.
