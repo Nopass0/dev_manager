@@ -97,6 +97,9 @@ jobs:
           New-Item -ItemType Directory -Path dist | Out-Null
           copy target\release\dm.exe dist\
           Compress-Archive -Path dist\dm.exe -DestinationPath ${{ matrix.archive }}
+      - name: Smoke test packaged Lua CLI (Windows)
+        if: runner.os == 'Windows'
+        run: python scripts/smoke-release-zip-lua.py ${{ matrix.archive }}
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

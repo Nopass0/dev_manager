@@ -62,3 +62,5 @@ Linux CI checks the ELF header, the x86-64 GNU interpreter, and the
 `libc.so.6` dependency before packaging `dm-x86_64-unknown-linux-gnu.tar.gz`.
 It then runs a Lua smoke test from the unpacked binary. This checks the CI
 artifact, not compatibility with every glibc version or a published release.
+
+Before uploading the Windows release artifact in CI, an isolated Lua smoke test runs the executable copied from the just-built ZIP: quoted arguments, working directory, environment, separate stdout/stderr, failure, dry-run and an external timeout. This does not run the updater or install anything.
