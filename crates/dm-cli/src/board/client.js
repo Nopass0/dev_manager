@@ -100,14 +100,19 @@ function render(focusId) {
       handle.setAttribute('aria-hidden', 'true');
       bindTouchHandle(handle, card);
       card.append(title, handle, actions);
+      const details = makeCardDetails(task);
+      if (details) card.append(details);
       list.append(card);
 
       card.addEventListener('pointerdown', event => {
         card.draggable = !filtering && event.pointerType !== 'touch'
-          && !(event.target instanceof Element && event.target.closest('button'));
+          && !(event.target instanceof Element && event.target.closest('button, .card-details'));
       });
       card.addEventListener('dragstart', event => {
-        if (filtering || busy || touchDrag || !event.dataTransfer) return event.preventDefault();
+        if (filtering || busy || touchDrag || !event.dataTransfer
+          || (event.target instanceof Element && event.target.closest('.card-details'))) {
+          return event.preventDefault();
+        }
         dragged = card;
         card.classList.add('dragging');
         event.dataTransfer.effectAllowed = 'move';

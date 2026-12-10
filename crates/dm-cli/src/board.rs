@@ -380,11 +380,13 @@ fn render_html() -> String {
   </form>
 </dialog>
 <script>{move_dialog}
+{card_details}
 {client}</script>
 </body></html>"#,
         appearance = include_str!("board/appearance.js"),
         style = include_str!("board/style.css"),
         move_dialog = include_str!("board/move_dialog.js"),
+        card_details = include_str!("board/card_details.js"),
         client = include_str!("board/client.js")
     )
 }

@@ -85,6 +85,34 @@ async function run(binary) {
     };
     await unchanged();
 
+    const first = page.locator('[data-id=t8]');
+    const details = first.locator('details');
+    const summary = details.locator('summary');
+    assert.equal(await details.evaluate(node => node.open), false);
+    await summary.press('Enter');
+    assert.equal(await details.evaluate(node => node.open), true);
+    assert.equal(await details.locator('.card-description').textContent(), a.description);
+    assert.deepEqual(await details.locator('li').allTextContents(), a.tags);
+    assert.equal(await details.locator('.card-priority').textContent(), 'Приоритет: 3');
+    assert.equal(await page.locator('[data-id=t11] details').count(), 0);
+    await summary.press('Space');
+    assert.equal(await details.evaluate(node => node.open), false);
+    await unchanged();
+
+    const phone = await browser.newPage({ viewport: { width: 390, height: 830 }, isMobile: true, hasTouch: true });
+    await phone.goto(origin);
+    const mobileDetails = phone.locator('[data-id=t8] details');
+    await mobileDetails.locator('summary').tap();
+    assert.equal(await mobileDetails.evaluate(node => node.open), true);
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+    if (process.env.DM_BOARD_DETAILS_SCREENSHOT) {
+      await phone.screenshot({ path: process.env.DM_BOARD_DETAILS_SCREENSHOT, animations: 'disabled' });
+    }
+    await mobileDetails.locator('summary').tap();
+    assert.equal(await mobileDetails.evaluate(node => node.open), false);
+    await phone.close();
+    await unchanged();
+
     // Reserve only the disposable process's first staging name so create_new returns a real error.
     const blocked = path.join(dir, '.board-' + proc.pid + '-0.tmp');
     await fs.writeFile(blocked, 'do not overwrite', { flag: 'wx' });
@@ -137,7 +165,7 @@ async function run(binary) {
     assert.equal(JSON.parse((await fs.readFile(board, 'utf8')).split('\n').slice(1).join('\n')).last_issued_id, 12);
     assert.deepEqual(await fs.readdir(dir), ['board.json']);
     assert.deepEqual(errors, []);
-    console.log('PASS: legacy data and defaults, actual failed save retains bytes, exact drag on retry, reload, checksum and stale-tab rejection');
+    console.log('PASS: legacy metadata keyboard/touch, no writes on disclosure, actual failed save retains bytes, exact drag on retry, reload, checksum and stale-tab rejection');
   } finally {
     try {
       if (browser) await browser.close();

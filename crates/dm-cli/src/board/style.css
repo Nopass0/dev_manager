@@ -86,3 +86,11 @@ h1 { color:var(--heading); margin-bottom:4px; }
 @media (prefers-reduced-motion: no-preference) {
   .card button, .add-bar button { transition:background-color 120ms ease-out, color 120ms ease-out; }
 }
+
+.card-details { margin-top: 0.55rem; font-size: 0.85rem; cursor: auto; overflow-wrap: anywhere; }
+.card-details summary { width: fit-content; min-height: 1.7rem; cursor: pointer; }
+.card-details summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.card-details p { margin: 0.4rem 0; }
+.card-description { white-space: pre-wrap; }
+.card-details ul { display: flex; gap: 0.3rem; flex-wrap: wrap; list-style: none; padding: 0; margin: 0.45rem 0; }
+.card-details li { border: 1px solid currentColor; border-radius: 0.7rem; padding: 0.08rem 0.42rem; max-width: 100%; }
