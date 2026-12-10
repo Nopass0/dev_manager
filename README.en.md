@@ -17,7 +17,7 @@ changes. Git, tests, linters and deploy — also through `dm`.
 - 🚀 **Process orchestration** — launch every microservice with a start order
   (`order`) and delays (`delay_ms`); guaranteed recursive kill of the whole
   process subtree on stop/restart.
-- 📜 **Unified log console** — colored `[service]` prefixes, `OUT/ERR/SYS` levels.
+- 📜 **Unified log console** — colored `[service]` prefixes; `STDERR` identifies a stream, not a Dev Manager error (`ERR`). Malformed UTF-8 is shown as `�` without stopping the stream.
 - 🔄 **Hot reload** — the file watcher tracks changes and restarts the affected
   service (modules are ready; the full watcher→supervisor wiring lands next).
 - 🔧 **Git automation** — `dm commit "msg"` commits to every repo,
