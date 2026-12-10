@@ -28,4 +28,5 @@ python verify.py path/to/dm
 ```
 
 On Windows pass the path to `dm.exe`. The verifier uses a disposable copy
-in a path containing spaces and Cyrillic characters.
+in a path containing spaces and Cyrillic characters, checks LF and CRLF,
+and confirms that incorrect fixture contents still fail.

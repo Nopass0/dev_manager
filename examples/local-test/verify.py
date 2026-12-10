@@ -23,15 +23,32 @@ def main():
                 [str(binary), *args], cwd=project, env=env,
                 capture_output=True, timeout=30,
             )
-        good = dm("test", "probe")
-        if good.returncode != 0 or b"DM_EXAMPLE_PASS" not in good.stdout:
-            raise RuntimeError(f"normal profile failed: {good.stdout!r} {good.stderr!r}")
-        bad = dm("--env", "failure", "test", "probe")
-        if (bad.returncode == 0
-                or b"DM_EXAMPLE_EXPECTED_FAILURE" not in bad.stderr
-                or b"DM_EXAMPLE_PASS" in bad.stdout):
-            raise RuntimeError(f"failing profile was not preserved: {bad.stdout!r} {bad.stderr!r}")
-    print("Verified local-test example: service cwd, failure overlay, stdout/stderr, nonzero status")
+        fixture = project / "probe" / "fixture.txt"
+        for label, contents in (("LF", b"local probe\n"), ("CRLF", b"local probe\r\n")):
+            fixture.write_bytes(contents)
+            good = dm("test", "probe")
+            if good.returncode != 0 or b"DM_EXAMPLE_PASS" not in good.stdout:
+                raise RuntimeError(
+                    f"{label}: normal profile failed: {good.stdout!r} {good.stderr!r}"
+                )
+            bad = dm("--env", "failure", "test", "probe")
+            if (bad.returncode == 0
+                    or b"DM_EXAMPLE_EXPECTED_FAILURE" not in bad.stderr
+                    or b"DM_EXAMPLE_PASS" in bad.stdout):
+                raise RuntimeError(
+                    f"{label}: failing profile was not preserved: {bad.stdout!r} {bad.stderr!r}"
+                )
+
+        fixture.write_bytes(b"wrong fixture\n")
+        wrong = dm("test", "probe")
+        if (wrong.returncode == 0
+                or b"fixture did not load from the service directory" not in wrong.stderr
+                or b"DM_EXAMPLE_PASS" in wrong.stdout):
+            raise RuntimeError(
+                f"incorrect fixture accepted: {wrong.stdout!r} {wrong.stderr!r}"
+            )
+    print("Verified local-test example: LF/CRLF, service cwd, rejected bad fixture, "
+          "failure overlay, stdout/stderr, nonzero status")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ import sys
 
 
 def main():
-    if Path("fixture.txt").read_bytes() != b"local probe\n":
+    if Path("fixture.txt").read_text(encoding="utf-8") != "local probe\n":
         raise RuntimeError("fixture did not load from the service directory")
     args = sys.argv[1:]
     if args == ["--fail"]:
