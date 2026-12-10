@@ -423,8 +423,7 @@ fn register_os(lua: &Lua) -> LuaResult<()> {
 
     // os.exec(cmd) — выполнить команду, вернуть { code, stdout, stderr }
     let exec = lua.create_function(|lua, cmd: String| {
-        let out = lua_shell_command(&cmd)
-            .output();
+        let out = lua_shell_command(&cmd).output();
         match out {
             Ok(o) => {
                 let t = lua.create_table()?;
@@ -440,8 +439,7 @@ fn register_os(lua: &Lua) -> LuaResult<()> {
 
     // os.spawn(cmd) — запустить программу не дожидаясь, вернуть pid
     let spawn = lua.create_function(|_, cmd: String| {
-        let child = lua_shell_command(&cmd)
-            .spawn();
+        let child = lua_shell_command(&cmd).spawn();
         match child {
             Ok(c) => Ok(c.id()),
             Err(e) => Err(mlua::Error::RuntimeError(format!("spawn failed: {e}"))),
@@ -733,8 +731,7 @@ fn register_dm(lua: &Lua) -> LuaResult<()> {
             .map(|p| p.display().to_string())
             .unwrap_or_else(|_| "dm".to_string());
         let full = format!("{exe} {args}");
-        let out = lua_shell_command(&full)
-            .output();
+        let out = lua_shell_command(&full).output();
         match out {
             Ok(o) => {
                 let t = lua.create_table()?;
@@ -764,7 +761,9 @@ fn lua_shell_command(command: &str) -> std::process::Command {
     {
         use std::os::windows::process::CommandExt;
         let mut shell = std::process::Command::new("cmd.exe");
-        shell.args(["/D", "/S", "/C"]).raw_arg(format!(r#""{command}""#));
+        shell
+            .args(["/D", "/S", "/C"])
+            .raw_arg(format!(r#""{command}""#));
         shell
     }
     #[cfg(not(windows))]
