@@ -354,8 +354,16 @@ fn render_html() -> String {
   <button onclick="add()">+ Добавить</button>
 </div>
 <div class="search-bar">
-  <label for="board-search">Поиск по названиям</label>
-  <input id="board-search" type="search" autocomplete="off" placeholder="Например: выпуск">
+  <div class="search-controls">
+    <div>
+      <label for="board-search">Поиск по названиям</label>
+      <input id="board-search" type="search" autocomplete="off" placeholder="Например: выпуск">
+    </div>
+    <div>
+      <label for="board-tag">Метка</label>
+      <select id="board-tag" disabled><option value="">Все метки</option></select>
+    </div>
+  </div>
   <p id="board-search-status" role="status" aria-live="polite"></p>
 </div>
 <p id="message" role="status" aria-live="polite"></p>

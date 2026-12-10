@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- Kanban: фильтр по метке сочетается с поиском и не меняет порядок. / Combine label and title filters without reordering cards.
+
 - Kanban: после удаления идентификаторы карточек больше не выдаются повторно. / Do not reuse Kanban card IDs after deletion.
 
 - Kanban: системная, светлая и тёмная темы; выбор хранится в браузере, а не в файле доски. / Kanban supports system, light, and dark themes without changing board data.

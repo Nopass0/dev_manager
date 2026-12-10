@@ -4,6 +4,8 @@ const columns = [...document.querySelectorAll('.column')];
 const message = document.getElementById('message');
 const search = document.getElementById('board-search');
 const searchStatus = document.getElementById('board-search-status');
+const tagFilter = document.getElementById('board-tag');
+const cardTags = new WeakMap();
 let filtering = false;
 let loaded = false;
 let tasks = [];
@@ -34,16 +36,41 @@ function cardAction(text, title, callback) {
   return button;
 }
 
+function filterKey(text) {
+  return text.trim().toLowerCase().normalize('NFC');
+}
+
+function refreshTagOptions() {
+  const chosen = tagFilter.value;
+  const labels = new Map();
+  for (const task of tasks) {
+    for (const label of task.tags || []) {
+      const key = filterKey(label);
+      if (key && !labels.has(key)) labels.set(key, label.trim());
+    }
+  }
+  const options = document.createDocumentFragment();
+  options.append(new Option('Все метки', ''));
+  const compare = new Intl.Collator(document.documentElement.lang || 'ru');
+  for (const [key, display] of [...labels].sort(([a], [b]) => compare.compare(a, b))) {
+    options.append(new Option(display, key));
+  }
+  tagFilter.replaceChildren(options);
+  tagFilter.value = labels.has(chosen) ? chosen : '';
+  tagFilter.disabled = labels.size === 0;
+}
+
 // Filtering only hides live rows: persisted data and DOM order stay unchanged.
 function filterCards() {
-  const query = search.value.trim().normalize('NFC').toLowerCase();
-  filtering = query.length !== 0;
+  const query = filterKey(search.value);
+  const tag = tagFilter.value;
+  filtering = query.length !== 0 || tag.length !== 0;
   let totalShown = 0;
   for (const column of columns) {
     const cards = column.querySelectorAll('.card');
     let shown = 0;
     for (const card of cards) {
-      card.hidden = !card.dataset.titleKey.includes(query);
+      card.hidden = !card.dataset.titleKey.includes(query) || (tag !== '' && !cardTags.get(card).has(tag));
       card.draggable = !filtering;
       for (const button of card.querySelectorAll('button')) button.disabled = filtering;
       if (!card.hidden) shown++;
@@ -60,7 +87,7 @@ function filterCards() {
     totalShown += shown;
   }
   searchStatus.textContent = filtering
-    ? `Найдено: ${totalShown} из ${tasks.length}. Очистите поиск, чтобы перемещать или удалять карточки.`
+    ? `Найдено: ${totalShown} из ${tasks.length}. Сбросьте поиск и фильтр, чтобы перемещать или удалять карточки.`
     : '';
 }
 
@@ -74,7 +101,8 @@ function render(focusId) {
       const card = document.createElement('article');
       card.className = 'card';
       card.dataset.id = task.id;
-      card.dataset.titleKey = task.title.normalize('NFC').toLowerCase();
+      card.dataset.titleKey = filterKey(task.title);
+      cardTags.set(card, new Set((task.tags || []).map(filterKey)));
       card.draggable = true;
       card.tabIndex = 0;
 
@@ -278,6 +306,7 @@ async function load(focusId) {
   if (!response.ok) throw new Error('load');
   tasks = await response.json();
   loaded = true;
+  refreshTagOptions();
   render(focusId);
   filterCards();
 }
@@ -328,12 +357,14 @@ async function add() {
   if (title && await mutate('/api/add/' + encodeURIComponent(title))) input.value = '';
 }
 
-search.addEventListener('input', () => {
+function onFilterChanged() {
   finishTouchDrag();
   stopDragScroll();
   clearMarker();
   filterCards();
-});
+}
+search.addEventListener('input', onFilterChanged);
+tagFilter.addEventListener('change', onFilterChanged);
 search.addEventListener('keydown', event => {
   if (event.key === 'Escape' && search.value) {
     event.preventDefault();

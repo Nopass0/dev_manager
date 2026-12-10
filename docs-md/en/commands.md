@@ -55,7 +55,9 @@ Use “Move…” to select a destination and exact insertion point with the key
 
 ![Kanban dialog showing the destination and insertion point](../../assets/kanban-move-dialog.webp)
 
-Cards with existing descriptions, labels or nonzero priorities show a collapsed Details section. Open it with the keyboard, mouse or touch. Opening it does not edit the card, write the project file or change the order. Name search remains title-only.
+Cards with existing descriptions, labels or nonzero priorities show a collapsed Details section. Open it with the keyboard, mouse or touch. Opening it does not edit the card, write the project file or change the order. Name search remains title-only. The separate **Label** list uses existing card labels (case-insensitive and Unicode-normalized) and can be combined with title search. Reset both to move or delete cards; selecting a label never writes to the board.
+
+[Actual 390 px Chromium capture with an active label filter](../../assets/kanban-tag-filter-mobile.webp).
 
 ![Live local board: legacy card details opened at 390 px](../../assets/kanban-card-details.webp)
 

@@ -40,8 +40,8 @@ async function run(binary) {
     const origin = 'http://127.0.0.1:' + port;
     const row = (id, title, status, description, tags, priority) =>
       ({ id, title, description, status, tags, priority });
-    const a = row('t8', 'Старый план', 'todo', 'Строка 1\nСтрока 2', ['release', 'язык'], 3);
-    const b = row('t3', 'Beta', 'doing', 'Keep me', ['desktop'], 1);
+    const a = row('t8', 'Старый план', 'todo', 'Строка 1\nСтрока 2', ['release', 'язык', 'CAFÉ'], 3);
+    const b = row('t3', 'Beta', 'doing', 'Keep me', ['desktop', 'RELEASE', 'cafe\u0301'], 1);
     const c = { id: 't11', title: 'Older minimal record' };
     const z = row('t1', 'Done already', 'done', '', ['archive'], 0);
     const cWithDefaults = row(c.id, c.title, 'todo', '', [], 0);
@@ -99,6 +99,28 @@ async function run(binary) {
     assert.equal(await details.evaluate(node => node.open), false);
     await unchanged();
 
+    const tags = page.getByRole('combobox', {name: 'Метка'});
+    const titles = () => page.locator('.card:visible .title').allTextContents();
+    const search = page.getByRole('searchbox', {name: 'Поиск по названиям'});
+    assert.equal(await tags.locator('option[value=release]').count(), 1);
+    assert.equal(await tags.locator('option[value="café"]').count(), 1);
+    await tags.selectOption('café');
+    assert.deepEqual(await titles(), [a.title, b.title]);
+    await tags.selectOption('release');
+    assert.deepEqual(await titles(), [a.title, b.title]);
+    await search.fill('старый');
+    assert.deepEqual(await titles(), [a.title]);
+    assert.deepEqual(await page.locator('.column-count').allTextContents(), ['1/2', '0/1', '0/1']);
+    assert.equal(await page.locator('.card:visible button:enabled').count(), 0);
+    assert.equal(await page.locator('.card:visible[draggable=true]').count(), 0);
+    await unchanged();
+    await search.press('Escape');
+    assert.deepEqual(await titles(), [a.title, b.title]);
+    await tags.selectOption('');
+    assert.equal((await titles()).length, 4);
+    assert.equal(await page.locator('.card[draggable=true]').count(), 4);
+    await unchanged();
+
     const phone = await browser.newPage({ viewport: { width: 390, height: 830 }, isMobile: true, hasTouch: true });
     await phone.goto(origin);
     const mobileDetails = phone.locator('[data-id=t8] details');
@@ -110,6 +132,13 @@ async function run(binary) {
     }
     await mobileDetails.locator('summary').tap();
     assert.equal(await mobileDetails.evaluate(node => node.open), false);
+    const phoneTag = phone.getByRole('combobox', {name: 'Метка'});
+    await phoneTag.selectOption('язык');
+    assert.deepEqual(await phone.locator('.card:visible .title').allTextContents(), [a.title]);
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+    if (process.env.DM_BOARD_TAG_SCREENSHOT) {
+      await phone.screenshot({ path: process.env.DM_BOARD_TAG_SCREENSHOT, animations: 'disabled' });
+    }
     await phone.close();
     await unchanged();
 
@@ -165,7 +194,7 @@ async function run(binary) {
     assert.equal(JSON.parse((await fs.readFile(board, 'utf8')).split('\n').slice(1).join('\n')).last_issued_id, 12);
     assert.deepEqual(await fs.readdir(dir), ['board.json']);
     assert.deepEqual(errors, []);
-    console.log('PASS: legacy metadata keyboard/touch, no writes on disclosure, actual failed save retains bytes, exact drag on retry, reload, checksum and stale-tab rejection');
+    console.log('PASS: metadata and Unicode tag/title filters on desktop/mobile without writes, actual failed save retains bytes, exact drag on retry, reload, checksum and stale-tab rejection');
   } finally {
     try {
       if (browser) await browser.close();
