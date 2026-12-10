@@ -379,6 +379,7 @@ fn render_html() -> String {
       <label for="board-tag">Метка</label>
       <select id="board-tag" disabled><option value="">Все метки</option></select>
     </div>
+    <button id="board-clear-filters" type="button" disabled>Сбросить фильтры</button>
   </div>
   <p id="board-search-status" role="status" aria-live="polite"></p>
 </div>

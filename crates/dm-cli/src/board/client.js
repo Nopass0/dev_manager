@@ -5,6 +5,7 @@ const message = document.getElementById('message');
 const search = document.getElementById('board-search');
 const searchStatus = document.getElementById('board-search-status');
 const tagFilter = document.getElementById('board-tag');
+const clearFilters = document.getElementById('board-clear-filters');
 const cardTags = new WeakMap();
 const addForm = document.getElementById('board-add');
 const addInput = document.getElementById('nt');
@@ -71,6 +72,7 @@ function filterCards() {
   const query = filterKey(search.value);
   const tag = tagFilter.value;
   filtering = query.length !== 0 || tag.length !== 0;
+  clearFilters.disabled = !loaded || (!search.value && !tag);
   let totalShown = 0;
   for (const column of columns) {
     const cards = column.querySelectorAll('.card');
@@ -413,11 +415,17 @@ function onFilterChanged() {
 }
 search.addEventListener('input', onFilterChanged);
 tagFilter.addEventListener('change', onFilterChanged);
+clearFilters.addEventListener('click', () => {
+  search.value = '';
+  tagFilter.value = '';
+  onFilterChanged();
+  search.focus();
+});
 search.addEventListener('keydown', event => {
   if (event.key === 'Escape' && search.value) {
     event.preventDefault();
     search.value = '';
-    filterCards();
+    onFilterChanged();
   }
 });
 

@@ -102,6 +102,8 @@ async function run(binary) {
     const tags = page.getByRole('combobox', {name: 'Метка'});
     const titles = () => page.locator('.card:visible .title').allTextContents();
     const search = page.getByRole('searchbox', {name: 'Поиск по названиям'});
+    const clear = page.getByRole('button', {name: 'Сбросить фильтры'});
+    assert.equal(await clear.isDisabled(), true);
     assert.equal(await tags.locator('option[value=release]').count(), 1);
     assert.equal(await tags.locator('option[value="café"]').count(), 1);
     await tags.selectOption('café');
@@ -116,8 +118,23 @@ async function run(binary) {
     await unchanged();
     await search.press('Escape');
     assert.deepEqual(await titles(), [a.title, b.title]);
-    await tags.selectOption('');
+    assert.equal(await tags.inputValue(), 'release', 'Escape clears only the title filter');
+    await search.fill('нет совпадений');
+    assert.deepEqual(await titles(), []);
+    await page.getByRole('textbox', {name: 'Название новой задачи'}).fill('Несохранённый черновик');
+    let writesOnReset = 0;
+    page.on('request', request => {
+      if (request.method() !== 'GET') writesOnReset++;
+    });
+    await clear.press('Enter');
+    assert.equal(await search.inputValue(), '');
+    assert.equal(await tags.inputValue(), '');
+    assert.equal(await clear.isDisabled(), true);
+    assert.equal(await search.evaluate(node => node === document.activeElement), true);
+    assert.equal(await page.getByRole('textbox', {name: 'Название новой задачи'}).inputValue(), 'Несохранённый черновик');
     assert.equal((await titles()).length, 4);
+    assert.equal(writesOnReset, 0);
+    await page.getByRole('textbox', {name: 'Название новой задачи'}).fill('');
     assert.equal(await page.locator('.card[draggable=true]').count(), 4);
     await unchanged();
 
@@ -139,6 +156,11 @@ async function run(binary) {
     if (process.env.DM_BOARD_TAG_SCREENSHOT) {
       await phone.screenshot({ path: process.env.DM_BOARD_TAG_SCREENSHOT, animations: 'disabled' });
     }
+    await phone.getByRole('button', {name: 'Сбросить фильтры'}).tap();
+    assert.equal(await phoneTag.inputValue(), '');
+    assert.equal(await phone.locator('.card:visible').count(), 4);
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+    await phoneTag.selectOption('язык');
     await phone.locator('[data-id=t8] .edit-card').tap();
     const mobileEdit = phone.locator('#edit-dialog[open]');
     await mobileEdit.waitFor();
@@ -285,7 +307,7 @@ async function run(binary) {
     }
     assert.deepEqual(await fs.readdir(dir), ['board.json']);
     assert.deepEqual(errors, []);
-    console.log('PASS: metadata and Unicode tag/title filters on desktop/mobile without writes, actual failed save retains bytes, exact drag on retry, reload, checksum, edit persistence and conflict rejection; queued creation draft survives a delayed save');
+    console.log('PASS: reset restores all columns and keeps the draft and focus; metadata and Unicode tag/title filters on desktop/mobile without writes, actual failed save retains bytes, exact drag on retry, reload, checksum, edit persistence and conflict rejection; queued creation draft survives a delayed save');
   } finally {
     try {
       if (browser) await browser.close();

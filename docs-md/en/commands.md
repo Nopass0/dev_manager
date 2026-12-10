@@ -65,6 +65,10 @@ Cards with existing descriptions, labels or nonzero priorities show a collapsed 
 
 ![Actual local board: card editor in Chromium at 390 px](../../assets/kanban-card-edit-mobile.webp)
 
+**Clear filters** clears the title query and label together, then focuses the search box. It leaves the draft title and saved board alone. Escape in the search box clears only the title query.
+
+[Chromium capture at 390 px: Clear filters is available on mobile](../../assets/kanban-clear-filters-mobile.webp).
+
 [Actual 390 px Chromium capture with an active label filter](../../assets/kanban-tag-filter-mobile.webp).
 
 ![Live local board: legacy card details opened at 390 px](../../assets/kanban-card-details.webp)

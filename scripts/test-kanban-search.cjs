@@ -42,7 +42,8 @@ async function run() {
     assert.deepEqual(await visible.allTextContents(), ['CAFÉ', 'café task']);
     assert.deepEqual(await counts.allTextContents(), [`1/${size - 1}`, '1/1', '0/0']);
     assert.equal(await page.locator('.card:visible[draggable=true]').count(), 0);
-    assert.equal(await page.locator('.card:visible button:enabled').count(), 0);
+    assert.equal(await page.locator('.card:visible button:enabled:not(.edit-card)').count(), 0);
+    assert.equal(await page.locator('.card:visible .edit-card:enabled').count(), 2);
     assert.equal(await search.evaluate(node => node === document.activeElement), true);
     assert.deepEqual(await read(), seeded);
     if (process.env.DM_BOARD_SEARCH_SCREENSHOT) {

@@ -8,6 +8,7 @@
 - Kanban: при создании карточки ответ сервера больше не стирает следующий заголовок. / A delayed card save no longer clears the next title in Kanban.
 
 - Kanban: фильтр по метке сочетается с поиском и не меняет порядок. / Combine label and title filters without reordering cards.
+- Kanban: одна кнопка сбрасывает поиск и метку, не трогая черновик. / Clear both filters without touching the next-card draft.
 
 - Kanban: после удаления идентификаторы карточек больше не выдаются повторно. / Do not reuse Kanban card IDs after deletion.
 
