@@ -6,6 +6,10 @@ const search = document.getElementById('board-search');
 const searchStatus = document.getElementById('board-search-status');
 const tagFilter = document.getElementById('board-tag');
 const cardTags = new WeakMap();
+const addForm = document.getElementById('board-add');
+const addInput = document.getElementById('nt');
+const addButton = document.getElementById('board-add-submit');
+let addRevision = 0;
 let filtering = false;
 let loaded = false;
 let tasks = [];
@@ -385,11 +389,21 @@ function move(id, status, before, onConflict) {
   return mutate(before ? url + '/' + encodeURIComponent(before) : url, id, onConflict);
 }
 
-async function add() {
-  const input = document.getElementById('nt');
-  const title = input.value.trim();
-  if (title && await mutate('/api/add/' + encodeURIComponent(title))) input.value = '';
-}
+addInput.addEventListener('input', () => { addRevision++; });
+addForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const title = addInput.value.trim();
+  if (busy || addButton.disabled || !title) return;
+  const revision = addRevision;
+  addButton.disabled = true;
+  try {
+    if (await mutate('/api/add/' + encodeURIComponent(title)) && revision === addRevision) {
+      addInput.value = '';
+    }
+  } finally {
+    addButton.disabled = false;
+  }
+});
 
 function onFilterChanged() {
   finishTouchDrag();
@@ -407,4 +421,6 @@ search.addEventListener('keydown', event => {
   }
 });
 
-load().catch(() => { message.textContent = 'Не удалось загрузить доску. Проверьте файл проекта.'; });
+load().then(() => { addButton.disabled = false; }).catch(() => {
+  message.textContent = 'Не удалось загрузить доску. Проверьте файл проекта.';
+});

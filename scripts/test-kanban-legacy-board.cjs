@@ -235,9 +235,57 @@ async function run(binary) {
     assert.equal(await stale.locator('#edit-card-title').inputValue(), 'Устаревший черновик');
     assert.equal(await stale.locator('#edit-submit').isDisabled(), true);
     assert.deepEqual((await readTasks()).find(task => task.id === a.id), edited);
+    // Pause the actual POST locally while a keyboard user types the next card.
+    // The route is released to the real dm server, with no substituted response.
+    const addInput = page.getByRole('textbox', { name: 'Название новой задачи' });
+    const addButton = page.getByRole('button', { name: '+ Добавить' });
+    const aNewTitle = 'Первая карточка';
+    const nextTitle = 'Следующая карточка';
+    const addUrl = origin + '/api/add/' + encodeURIComponent(aNewTitle);
+    let unblock;
+    let seen;
+    const held = new Promise(resolve => { unblock = resolve; });
+    const reached = new Promise(resolve => { seen = resolve; });
+    let count = 0;
+    await page.route(addUrl, async route => {
+      count++;
+      seen();
+      await held;
+      await route.continue();
+    });
+    try {
+      await addInput.fill(aNewTitle);
+      await addInput.press('Enter');
+      await reached;
+      assert.equal(await addButton.isDisabled(), true);
+      await addInput.fill(nextTitle);
+      await addInput.press('Enter');
+      if (process.env.DM_BOARD_ADD_DRAFT_SCREENSHOT) {
+        await page.screenshot({path: process.env.DM_BOARD_ADD_DRAFT_SCREENSHOT, animations: 'disabled'});
+      }
+      const posted = page.waitForResponse(response => response.url() === addUrl);
+      unblock();
+      assert.equal((await posted).status(), 200);
+      await page.locator('.card .title').getByText(aNewTitle, { exact: true }).waitFor();
+      assert.equal(await addInput.inputValue(), nextTitle);
+      assert.equal(count, 1);
+    } finally {
+      unblock();
+      await page.unroute(addUrl);
+    }
+    const nextUrl = origin + '/api/add/' + encodeURIComponent(nextTitle);
+    const nextPosted = page.waitForResponse(response => response.url() === nextUrl);
+    await addButton.click();
+    assert.equal((await nextPosted).status(), 200);
+    await page.waitForFunction(() => document.getElementById('nt').value === '');
+    await page.reload();
+    for (const title of [aNewTitle, nextTitle]) {
+      await page.locator('#todo .title').getByText(title, { exact: true }).waitFor();
+      assert.equal((await readTasks()).filter(task => task.title === title && task.status === 'todo').length, 1);
+    }
     assert.deepEqual(await fs.readdir(dir), ['board.json']);
     assert.deepEqual(errors, []);
-    console.log('PASS: metadata and Unicode tag/title filters on desktop/mobile without writes, actual failed save retains bytes, exact drag on retry, reload, checksum, edit persistence and conflict rejection');
+    console.log('PASS: metadata and Unicode tag/title filters on desktop/mobile without writes, actual failed save retains bytes, exact drag on retry, reload, checksum, edit persistence and conflict rejection; queued creation draft survives a delayed save');
   } finally {
     try {
       if (browser) await browser.close();

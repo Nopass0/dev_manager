@@ -365,10 +365,10 @@ fn render_html() -> String {
     <select id="board-theme"><option value="system">Как в системе</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select>
   </div>
 </header>
-<div class="add-bar">
-  <input id="nt" placeholder="Новая задача..." onkeydown="if(event.key==='Enter')add()">
-  <button onclick="add()">+ Добавить</button>
-</div>
+<form id="board-add" class="add-bar">
+  <input id="nt" aria-label="Название новой задачи" placeholder="Новая задача..." required>
+  <button id="board-add-submit" type="submit" disabled>+ Добавить</button>
+</form>
 <div class="search-bar">
   <div class="search-controls">
     <div>

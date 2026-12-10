@@ -26,6 +26,10 @@ A table of services and their status (`pending/starting/running/stopped/crashed/
 
 ## `dm board`
 
+You can type the next title while a card saves. The submit button prevents duplicate requests; once the first response arrives, only its unchanged text is cleared. The legacy-board browser check holds a real POST and verifies both cards survive a reload exactly once.
+
+![Next title typed while the first card is saving (actual Chromium test)](../../assets/kanban-next-card-draft.webp)
+
 Use the board’s **Theme** control to follow your system or force Light or Dark. System mode updates live; an explicit preference is remembered by this browser for the same address and port, never in `.dm/board.json`. Button transitions are disabled with reduced motion. Browser check: start `dm board 19127` in a separate empty directory, then run `node scripts/test-kanban-theme.cjs`.
 
 Light and dark themes in Chromium at 390 px:
