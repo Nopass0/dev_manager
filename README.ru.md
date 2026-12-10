@@ -194,6 +194,7 @@ services:
 | Пример | Что демонстрирует |
 |---|---|
 | [**fullstack**](./examples/fullstack/) | Rust API + Vite-фронт + Postgres/Redis в Docker: профили, depends_on, health-checks, before_start, aliases |
+| [**local-test**](./examples/local-test/) | Тест сервиса без сети: рабочий каталог и намеренно падающий профиль |
 | [**multi-repo**](./examples/multi-repo/) | Микросервисы в отдельных git-репозиториях: cross-repo commit/push/update |
 | [**polyglot**](./examples/polyglot/) | Rust + Go + Python: наследование (`extends`), окружения (`dm.<env>.yaml`), `only_on` |
 
