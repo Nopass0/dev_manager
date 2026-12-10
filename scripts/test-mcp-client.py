@@ -141,6 +141,24 @@ async def check(binary: Path) -> None:
                     "project.markers", {"sourceId": "../src/fixture.rs"}
                 )
                 assert forbidden_source.isError
+                for low, high, ids in [(1, 1, ["a"]), (2, 2, ["a-long", "z"]),
+                                       (1, 2, ["a", "a-long", "z"]), (3, 4, [])]:
+                    answer = await session.call_tool(
+                        "project.markers", {"sourceRange": {
+                            "sourceId": "src/fixture.rs", "start": low, "end": high,
+                        }}
+                    )
+                    assert [m["id"] for m in answer.structuredContent["markers"]] == ids
+                for invalid in [
+                    {"sourceRange": {"sourceId": "src/fixture.rs", "start": 2, "end": 1}},
+                    {"sourceRange": {"sourceId": "src/fixture.rs", "start": 0, "end": 2}},
+                    {"sourceRange": {"sourceId": "../fixture.rs", "start": 1, "end": 2}},
+                    {"sourceRange": {"sourceId": "src/fixture.rs", "start": 1, "end": 2**32}},
+                    {"sourceRange": {"sourceId": "src/fixture.rs", "start": 1, "end": 2,
+                                     "extra": True}},
+                    {"id": "a", "sourceRange": {"sourceId": "src/fixture.rs", "start": 1, "end": 1}},
+                ]:
+                    assert (await session.call_tool("project.markers", invalid)).isError
                 denied = await session.call_tool("project.markers", {"path": ".env"})
                 assert denied.isError
         assert source.read_bytes() == expected

@@ -31,6 +31,26 @@ struct ReadArgs {
     count: usize,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MarkerRange {
+    #[serde(rename = "sourceId")]
+    source_id: String,
+    start: u32,
+    end: u32,
+}
+
+impl MarkerRange {
+    fn valid(&self) -> bool {
+        markers::valid_source_id(&self.source_id) && self.start != 0 && self.start <= self.end
+    }
+
+    fn contains(&self, marker: &markers::Marker) -> bool {
+        marker.path == self.source_id
+            && u32::try_from(marker.line).is_ok_and(|line| (self.start..=self.end).contains(&line))
+    }
+}
+
 const fn default_limit() -> usize {
     20
 }
@@ -175,11 +195,16 @@ fn dispatch(
             }
             if !project.markers().is_empty() {
                 tools.push(json!({"name":"project.markers","title":"Project markers",
-                    "description":"List local startup markers. Optionally filter by exact ID, ID prefix, or exact startup source ID. No source content.",
+                    "description":"List local startup markers. Optionally filter by exact ID, ID prefix, or exact startup source ID or inclusive source line range. No source content.",
                     "inputSchema":{"type":"object","properties":{
                         "id":{"type":"string","minLength":1,"maxLength":32,"pattern":"^[a-z][a-z0-9_-]*$"},
                         "idPrefix":{"type":"string","minLength":1,"maxLength":32,"pattern":"^[a-z][a-z0-9_-]*$"},
-                        "sourceId":{"type":"string","minLength":1,"maxLength":256}
+                        "sourceId":{"type":"string","minLength":1,"maxLength":256},
+                        "sourceRange":{"type":"object","properties":{
+                            "sourceId":{"type":"string","minLength":1,"maxLength":256},
+                            "start":{"type":"integer","minimum":1,"maximum":4294967295u64},
+                            "end":{"type":"integer","minimum":1,"maximum":4294967295u64}
+                        },"required":["sourceId","start","end"],"additionalProperties":false}
                     },"maxProperties":1,"additionalProperties":false},
                     "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}));
             }
@@ -249,11 +274,27 @@ fn marker_result(project: &ProjectSnapshot, args: &Value) -> Value {
         return tool_result(json!({"markers": project.markers()}));
     }
     if fields.len() != 1 {
-        return tool_error("Use only one of id, idPrefix, or sourceId.");
+        return tool_error("Use only one marker filter.");
     }
     let Some((field, value)) = fields.iter().next() else {
         return tool_error("Expected a marker filter.");
     };
+    if field == "sourceRange" {
+        let Ok(range) = serde_json::from_value::<MarkerRange>(value.clone()) else {
+            return tool_error("Use a source ID and two positive inclusive line numbers.");
+        };
+        if !range.valid() {
+            return tool_error(
+                "Use an exact startup source ID and a nonempty one-based line range.",
+            );
+        }
+        let selected: Vec<_> = project
+            .markers()
+            .iter()
+            .filter(|marker| range.contains(marker))
+            .collect();
+        return tool_result(json!({"markers": selected}));
+    }
     let Some(value) = value.as_str() else {
         return tool_error("Marker filters must be strings.");
     };
@@ -264,7 +305,9 @@ fn marker_result(project: &ProjectSnapshot, args: &Value) -> Value {
         "id" | "idPrefix" => return tool_error("Use an ASCII marker ID or prefix of 1–32 bytes."),
         "sourceId" => return tool_error("Use an exact visible project-relative source ID."),
         _ => {
-            return tool_error("Only id, idPrefix, and sourceId are accepted for project.markers.");
+            return tool_error(
+                "Only id, idPrefix, sourceId and sourceRange are accepted for project.markers.",
+            );
         }
     };
     let selected: Vec<_> = project
@@ -285,4 +328,50 @@ fn tool_result(value: Value) -> Value {
 
 fn tool_error(text: &str) -> Value {
     json!({"content":[{"type":"text","text":text}],"isError":true})
+}
+
+#[cfg(test)]
+mod marker_range_tests {
+    use super::*;
+
+    #[test]
+    fn range_is_exact_source_inclusive_and_positive() {
+        let range = MarkerRange {
+            source_id: "src/a.rs".into(),
+            start: 2,
+            end: 4,
+        };
+        assert!(range.valid());
+        for (path, line, expected) in [
+            ("src/a.rs", 1, false),
+            ("src/a.rs", 2, true),
+            ("src/a.rs", 4, true),
+            ("src/a.rs", 5, false),
+            ("src/b.rs", 3, false),
+        ] {
+            let marker = markers::Marker {
+                path: path.into(),
+                line,
+                id: "fixture".into(),
+            };
+            assert_eq!(range.contains(&marker), expected);
+        }
+        assert!(!MarkerRange { start: 0, ..range }.valid());
+        assert!(
+            !MarkerRange {
+                start: 5,
+                end: 4,
+                source_id: "src/a.rs".into()
+            }
+            .valid()
+        );
+        assert!(
+            !MarkerRange {
+                start: 1,
+                end: 1,
+                source_id: "../a.rs".into()
+            }
+            .valid()
+        );
+    }
 }
