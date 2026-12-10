@@ -181,6 +181,7 @@ subsystems, 52 unit tests (`cargo test --workspace`).
 - 🚀 [Deployment](./docs/en/deploy.md)
 - 📥 [Installation](./docs/en/installation.md)
 - [Release verification](./docs-md/release-updates.en.md) (automatic updates are not enabled) Offline checks cover the byte stream and Windows executable headers; installation remains disabled.
+  Linux CI packages a GNU/glibc x86-64 build and runs a Lua smoke test from the unpacked archive. This is a CI artifact; the auto-updater is not enabled.
 
 ---
 

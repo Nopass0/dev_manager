@@ -57,3 +57,8 @@ executable load segment. This neither verifies Linux/glibc compatibility
 nor reads a tarball, runs the program or enables an update.
 See the [ELF header](https://gabi.xinuos.com/elf/02-eheader.html) and
 [program header](https://gabi.xinuos.com/elf/07-pheader.html) specifications.
+
+Linux CI checks the ELF header, the x86-64 GNU interpreter, and the
+`libc.so.6` dependency before packaging `dm-x86_64-unknown-linux-gnu.tar.gz`.
+It then runs a Lua smoke test from the unpacked binary. This checks the CI
+artifact, not compatibility with every glibc version or a published release.
