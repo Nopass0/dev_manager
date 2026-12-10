@@ -57,6 +57,39 @@ async def check(binary: Path) -> None:
                 }
                 invalid = await session.call_tool("code.search", {"query": "", "limit": 0})
                 assert invalid.isError
+        second = workspace / "src" / "with space.rs"
+        second.write_bytes(b"nothing\r\nneedle\r\n")
+        scoped = StdioServerParameters(
+            command=str(binary),
+            args=[*process.args, "--source", "src/with space.rs"],
+            env=env,
+        )
+        async with stdio_client(scoped) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                found = await session.call_tool("code.search", {
+                    "query": "needle", "limit": 1, "sourceId": "src/with space.rs",
+                })
+                assert found.structuredContent == {
+                    "matches": [{"path": "src/with space.rs", "line": 2, "column": 1}],
+                    "truncated": False,
+                }
+                second.write_text("modified after startup", encoding="utf-8")
+                repeated = await session.call_tool("code.search", {
+                    "query": "needle", "sourceId": "src/with space.rs",
+                })
+                assert repeated.structuredContent == found.structuredContent
+                absent = await session.call_tool("code.search", {
+                    "query": "modified", "sourceId": "src/with space.rs",
+                })
+                assert absent.structuredContent == {"matches": [], "truncated": False}
+                for invalid_id in ("src/WITH SPACE.rs", "unselected.rs", "../src/fixture.rs",
+                                   ".env", r"src\fixture.rs", "", None):
+                    rejected = await session.call_tool("code.search", {
+                        "query": "needle", "sourceId": invalid_id,
+                    })
+                    assert rejected.isError
+                assert second.read_text(encoding="utf-8") == "modified after startup"
         opted_in = StdioServerParameters(
             command=str(binary),
             args=[*process.args, "--allow-source-read"],

@@ -440,3 +440,47 @@ fn filter_markers_by_exact_startup_source_id_without_opening_it() {
     );
     assert!(!replies[1].to_string().contains("unpublished fixture"));
 }
+
+#[test]
+fn code_search_can_select_one_exact_snapshot_id() {
+    let temp = Temp::new();
+    fs::write(temp.0.join("first.rs"), "word word\n").unwrap();
+    fs::write(temp.0.join("other space.rs"), "я word\r\n").unwrap();
+    let project =
+        ProjectSnapshot::open(&temp.0, &["first.rs".into(), "other space.rs".into()]).unwrap();
+    fs::write(temp.0.join("other space.rs"), "new text\n").unwrap();
+    let call = |id, query, source| {
+        request(
+            id,
+            "tools/call",
+            json!({
+                "name":"code.search", "arguments":{"query":query, "limit":1, "sourceId":source},
+            }),
+        )
+    };
+    let result = drive(
+        &project,
+        &[
+            begin(),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            call(1, "word", json!("other space.rs")),
+            call(2, "new", json!("other space.rs")),
+            call(3, "word", json!("OTHER SPACE.rs")),
+            call(4, "word", json!("../first.rs")),
+            call(5, "word", Value::Null),
+        ],
+    );
+    assert_eq!(
+        result[1]["result"]["structuredContent"],
+        json!({
+            "matches":[{"path":"other space.rs","line":1,"column":3}], "truncated":false,
+        })
+    );
+    assert_eq!(
+        result[2]["result"]["structuredContent"],
+        json!({"matches":[], "truncated":false})
+    );
+    for reply in &result[3..] {
+        assert_eq!(reply["result"]["isError"], true);
+    }
+}

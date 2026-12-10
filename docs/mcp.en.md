@@ -52,3 +52,5 @@ Use `{"sourceRange":{"sourceId":"src/main.rs","start":10,"end":20}}` for an incl
 Call `project.info` or `tools/list` when connecting. `access.sourceExcerpts` tells whether `code.read` is enabled in this session; `access.markerMetadata` tells whether `project.markers` is available. The independent opt-ins are startup-only. `write`, `execute`, and `network` are all false. The object does not grant permissions or contain the root path.
 
 See also the [checked local agent workflow](agent-local-workflow.md) (Russian).
+
+Pass an optional exact, case-sensitive startup source ID to `code.search`, for example `{"query":"needle","sourceId":"src/with space.rs"}`. Unknown IDs are rejected, never opened as paths, and a valid source without matches returns an empty list.

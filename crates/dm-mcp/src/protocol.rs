@@ -21,6 +21,12 @@ struct SearchArgs {
     query: String,
     #[serde(default = "default_limit")]
     limit: usize,
+    #[serde(default, rename = "sourceId", deserialize_with = "read_source_id")]
+    source_id: Option<String>,
+}
+
+fn read_source_id<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(value).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -175,10 +181,11 @@ fn dispatch(
                 json!({"name":"project.info", "title":"Project info", "description":"Name, size, and current permissions of the read-only source snapshot.",
              "inputSchema":{"type":"object","properties":{},"additionalProperties":false},
              "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}),
-                json!({"name":"code.search","title":"Code search","description":"Find literal source text. Returns filenames and 1-based Unicode scalar positions, never source contents.",
+                json!({"name":"code.search","title":"Code search","description":"Find literal source text, optionally in one exact startup source ID. Returns filenames and 1-based Unicode scalar positions, never source contents.",
              "inputSchema":{"type":"object","properties":{
                 "query":{"type":"string","minLength":1,"maxLength":256},
-                "limit":{"type":"integer","minimum":1,"maximum":100,"default":20}},
+                "limit":{"type":"integer","minimum":1,"maximum":100,"default":20},
+                "sourceId":{"type":"string","minLength":1,"maxLength":512}},
                 "required":["query"],"additionalProperties":false},
              "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}),
             ];
@@ -234,11 +241,11 @@ fn dispatch(
                 Some("code.search") => {
                     let result = serde_json::from_value::<SearchArgs>(args.clone())
                         .ok()
-                        .and_then(|a| project.search(&a.query, a.limit));
+                        .and_then(|a| project.search(&a.query, a.limit, a.source_id.as_deref()));
                     match result {
                         Some(result) => tool_result(json!(result)),
                         None => tool_error(
-                            "Use a literal query of 1–256 UTF-8 bytes and a limit of 1–100.",
+                            "Use a literal query of 1–256 UTF-8 bytes, a limit of 1–100, and optionally an exact startup sourceId.",
                         ),
                     }
                 }

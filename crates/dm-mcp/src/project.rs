@@ -202,7 +202,15 @@ impl ProjectSnapshot {
         Some(SourceRead { path, lines })
     }
 
-    pub(crate) fn search(&self, query: &str, limit: usize) -> Option<SearchResult<'_>> {
+    /// Search a literal in the startup snapshot, optionally restricting the
+    /// scan to an exact source ID. An unknown ID or invalid query returns None;
+    /// an authorized file with no matching text returns an empty result.
+    pub(crate) fn search(
+        &self,
+        query: &str,
+        limit: usize,
+        source_id: Option<&str>,
+    ) -> Option<SearchResult<'_>> {
         if query.is_empty()
             || query.len() > MAX_QUERY_BYTES
             || query.chars().any(char::is_control)
@@ -210,8 +218,18 @@ impl ProjectSnapshot {
         {
             return None;
         }
+        let files = match source_id {
+            Some(id) => {
+                let index = self
+                    .files
+                    .binary_search_by(|(path, _)| path.as_str().cmp(id))
+                    .ok()?;
+                &self.files[index..index + 1]
+            }
+            None => &self.files[..],
+        };
         let mut matches = Vec::with_capacity(limit);
-        for (path, text) in &self.files {
+        for (path, text) in files {
             for (i, line) in text.lines().enumerate() {
                 for (start, _) in line.match_indices(query) {
                     if matches.len() == limit {
