@@ -137,6 +137,34 @@ async function run() {
     assert.equal(settled.title, current.title);
     assert.equal(settled.description, reapplied);
     assert.equal(settled.status, current.status);
+    // Editing is independent of DnD's search guard. Renaming a matching
+    // card out of the filter must not change the filter or strand focus.
+    const search = a.getByRole('searchbox', { name: 'Поиск по названиям' });
+    await search.fill(current.title);
+    await a.waitForFunction(() =>
+      [...document.querySelectorAll('.card:not([hidden])')].map(card => card.dataset.id).join() === 't1');
+    const card = editedCard(a);
+    await card.locator('.edit-card').click();
+    await editor(a).waitFor();
+    const renamed = 'Проверка после переименования';
+    await title(a).fill(renamed);
+    const filteredSave = a.waitForResponse(r => r.url() === api('/api/edit/t1') && r.request().method() === 'POST');
+    await editSubmit(a).click();
+    assert.equal((await filteredSave).status(), 200);
+    await editor(a).waitFor({ state: 'hidden' });
+    await a.waitForFunction(() => document.activeElement?.id === 'board-search');
+    assert.equal(await search.inputValue(), current.title);
+    assert.equal(await card.isVisible(), false);
+    assert.equal(await a.locator('.card:not([hidden])').count(), 0);
+    assert.equal(writes.length, 5);
+    assert.equal(writes.at(-1), '/api/edit/t1');
+    await a.keyboard.press('Escape');
+    await a.waitForFunction(() => document.querySelector('#board-search').value === '');
+    await card.getByText(renamed, { exact: true }).waitFor();
+    assert.deepEqual(await domOrder(a, 'doing'), ['t1', 't3']);
+    assert.deepEqual(await domOrder(a, 'done'), ['t2']);
+    assert.equal((await tasks()).find(task => task.id === 't1').description, reapplied);
+    assert.equal(writes.length, 5, 'clearing the filter is not a mutation');
     assert.deepEqual(errors, []);
     console.log('PASS: two real tabs, stale anchor rejected, get current board, no retry, focus, new anchor and reload; stale edit keeps local draft and remote text');
   } finally {
