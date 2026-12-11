@@ -265,6 +265,27 @@ async def check(binary: Path) -> None:
                     "path": "src/fixture.rs", "lines": [{"number": 1, "text": "я needle"},
                                                         {"number": 2, "text": "needle needle"}],
                 }
+        ranges = StdioServerParameters(
+            command=str(binary),
+            args=[*process.args, "--marker", "area:src/fixture.rs:1-2",
+                  "--marker", "point:src/fixture.rs:1"],
+            env=env,
+        )
+        async with stdio_client(ranges) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                listing = await session.call_tool("project.markers", {})
+                assert listing.structuredContent == {"markers": [
+                    {"id": "area", "path": "src/fixture.rs", "line": 1, "endLine": 2},
+                    {"id": "point", "path": "src/fixture.rs", "line": 1},
+                ]}
+                scope = {"sourceRange": {"sourceId": "src/fixture.rs", "start": 2, "end": 2}}
+                overlap = await session.call_tool("project.markers", scope)
+                assert [m["id"] for m in overlap.structuredContent["markers"]] == ["area"]
+                scope["sourceRange"]["start"] = scope["sourceRange"]["end"] = 3
+                outside = await session.call_tool("project.markers", scope)
+                assert outside.structuredContent == {"markers": []}
+                assert "code.read" not in {tool.name for tool in (await session.list_tools()).tools}
         assert source.read_bytes() == expected
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
 

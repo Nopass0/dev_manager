@@ -1,16 +1,25 @@
-//! Validated labels for lines in the in-memory project snapshot.
+//! Validated labels for lines and bounded ranges in the in-memory project snapshot.
 
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::io;
 
 const MAX_MARKERS: usize = 16;
+const MAX_SPAN_LINES: usize = 32;
 
 #[derive(Serialize, Debug, PartialEq, Eq)]
 pub(crate) struct Marker {
     pub id: String,
     pub path: String,
     pub line: usize,
+    #[serde(rename = "endLine", skip_serializing_if = "Option::is_none")]
+    pub end_line: Option<usize>,
+}
+
+impl Marker {
+    pub(crate) fn last_line(&self) -> usize {
+        self.end_line.unwrap_or(self.line)
+    }
 }
 
 pub(crate) fn valid_id(value: &str) -> bool {
@@ -32,6 +41,14 @@ pub(crate) fn valid_source_id(value: &str) -> bool {
             .all(|part| !part.is_empty() && !part.starts_with('.'))
 }
 
+fn positive_line(value: &str) -> Option<usize> {
+    if value.is_empty() || value.starts_with('0') || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let line: u32 = value.parse().ok()?;
+    usize::try_from(line).ok()
+}
+
 pub(crate) fn parse(
     raw: &[String],
     available: impl Fn(&str, usize) -> bool,
@@ -39,7 +56,7 @@ pub(crate) fn parse(
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "use at most 16 unique marker IDs as ID:SOURCE:LINE, pointing at selected source lines",
+            "use at most 16 unique marker IDs as ID:SOURCE:LINE or ID:SOURCE:START-END (at most 32 selected lines)",
         )
     };
     if raw.len() > MAX_MARKERS {
@@ -53,22 +70,25 @@ pub(crate) fn parse(
         }
         let (id, target) = arg.split_once(':').ok_or_else(invalid)?;
         let (path, number) = target.rsplit_once(':').ok_or_else(invalid)?;
-        if !valid_id(id)
-            || path.is_empty()
-            || path.len() > 256
-            || number.starts_with('0')
-            || !number.bytes().all(|b| b.is_ascii_digit())
-        {
+        if !valid_id(id) || !valid_source_id(path) {
             return Err(invalid());
         }
-        let line = number.parse().map_err(|_| invalid())?;
-        if !available(path, line) || !seen.insert(id) {
+        let (first, last) = number.split_once('-').unwrap_or((number, number));
+        let line = positive_line(first).ok_or_else(invalid)?;
+        let end = positive_line(last).ok_or_else(invalid)?;
+        let span = end.checked_sub(line).ok_or_else(invalid)?;
+        if span >= MAX_SPAN_LINES
+            || !available(path, line)
+            || (span != 0 && !available(path, end))
+            || !seen.insert(id)
+        {
             return Err(invalid());
         }
         markers.push(Marker {
             id: id.into(),
             path: path.into(),
             line,
+            end_line: (span != 0).then_some(end),
         });
     }
     markers.sort_unstable_by(|a, b| a.id.cmp(&b.id));
@@ -95,12 +115,36 @@ mod tests {
     }
 
     #[test]
+    fn spans_are_bounded_and_single_line_shape_is_preserved() {
+        let snapshot = load(&["region:src/file.rs:1-3", "point:src/file.rs:2-2"]).unwrap();
+        assert_eq!(snapshot[0].last_line(), 2);
+        assert!(
+            serde_json::to_value(&snapshot[0])
+                .unwrap()
+                .get("endLine")
+                .is_none()
+        );
+        assert_eq!(snapshot[1].last_line(), 3);
+        assert_eq!(serde_json::to_value(&snapshot[1]).unwrap()["endLine"], 3);
+        let accepts = |_: &str, _: usize| true;
+        assert!(parse(&["x:src/file.rs:5-36".into()], accepts).is_ok());
+        assert!(parse(&["x:src/file.rs:5-37".into()], accepts).is_err());
+        assert!(parse(&["x:src/file.rs:4294967295-4294967296".into()], accepts).is_err());
+    }
+
+    #[test]
     fn invalid_records_do_not_publish_a_partial_set() {
         for value in [
             "one:src/file.rs:0",
             "one:src/file.rs:01",
             "one:src/file.rs:+1",
             "one:src/file.rs:4",
+            "one:src/file.rs:1-4",
+            "one:src/file.rs:3-1",
+            "one:src/file.rs:0-3",
+            "one:src/file.rs:1-03",
+            "one:src/file.rs:1-",
+            "one:src/file.rs:1-2-3",
             "one:../src/file.rs:1",
             "one:.env:1",
             "X:src/file.rs:1",

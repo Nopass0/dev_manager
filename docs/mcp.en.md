@@ -45,6 +45,8 @@ non-sensitive identifiers, and restart the server to change its snapshot.
 
 ### Discover the current session before using tools
 
+For a region use `--marker fix:src/main.rs:10-15`. Both endpoints are inclusive, with at most 32 selected lines. Multi-line markers add an `endLine` to the existing `line`; single-line JSON stays unchanged. A `sourceRange` query finds markers overlapping that range, even when the marker starts earlier. This returns metadata only.
+
 To find just one marker, call `project.markers` with `{"id":"entry"}`. It matches the entire ID, so it does not return `entry-next`. For groups, call `project.markers` with `{"idPrefix":"fix-"}`. The case-sensitive prefix uses 1–32 ASCII bytes from the marker ID alphabet. To filter by file, use the exact startup source ID, for example `{"sourceId":"src/main.rs"}`. These filters are mutually exclusive and never open a file. Omitting filters returns all approved markers; no match returns an empty list. Filtering does not enable file or source reads.
 
 Use `{"sourceRange":{"sourceId":"src/main.rs","start":10,"end":20}}` for an inclusive, one-based range in one source. It returns only already approved markers, in ID order. Unknown sources return an empty list. It does not open a file. Add `"idPrefix":"fix-"` inside `sourceRange` to require both the line interval and that case-sensitive marker prefix. A top-level combination of filters is still rejected.

@@ -140,10 +140,11 @@ impl ProjectSnapshot {
         })
     }
 
-    /// Attach local startup markers in ID:SOURCE:LINE form.
+    /// Attach local startup markers as ID:SOURCE:LINE or ID:SOURCE:START-END.
     ///
     /// SOURCE is an exact already-selected source ID with slash separators;
-    /// LINE is a one-based line in the cached source. Returns the new
+    /// Positions are one-based in the cached source, inclusive and at most
+    /// 32 lines per marker. Returns the new
     /// snapshot, or InvalidInput without opening any file. At most 16 markers
     /// are accepted, with distinct ASCII IDs. The client cannot add markers.
     pub fn with_markers(mut self, requested: &[String]) -> io::Result<Self> {

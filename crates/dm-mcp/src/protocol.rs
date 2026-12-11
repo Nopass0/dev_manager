@@ -71,9 +71,10 @@ impl MarkerRange {
             && self.id_prefix.as_deref().is_none_or(markers::valid_id)
     }
 
-    fn contains(&self, marker: &markers::Marker) -> bool {
+    fn overlaps(&self, marker: &markers::Marker) -> bool {
         marker.path == self.source_id
-            && u32::try_from(marker.line).is_ok_and(|line| (self.start..=self.end).contains(&line))
+            && u32::try_from(marker.line).is_ok_and(|line| line <= self.end)
+            && u32::try_from(marker.last_line()).is_ok_and(|end| self.start <= end)
             && self
                 .id_prefix
                 .as_deref()
@@ -333,7 +334,7 @@ fn marker_result(project: &ProjectSnapshot, args: &Value) -> Value {
         let selected: Vec<_> = project
             .markers()
             .iter()
-            .filter(|marker| range.contains(marker))
+            .filter(|marker| range.overlaps(marker))
             .collect();
         return tool_result(json!({"markers": selected}));
     }
@@ -396,9 +397,26 @@ mod marker_range_tests {
                 path: path.into(),
                 line,
                 id: "fixture".into(),
+                end_line: None,
             };
-            assert_eq!(range.contains(&marker), expected);
+            assert_eq!(range.overlaps(&marker), expected);
         }
+        let crossing = markers::Marker {
+            path: "src/a.rs".into(),
+            id: "region".into(),
+            line: 1,
+            end_line: Some(3),
+        };
+        assert!(range.overlaps(&crossing));
+        assert!(
+            !MarkerRange {
+                source_id: range.source_id.clone(),
+                start: 4,
+                end: 5,
+                id_prefix: None,
+            }
+            .overlaps(&crossing)
+        );
         assert!(!MarkerRange { start: 0, ..range }.valid());
         assert!(
             !MarkerRange {

@@ -73,8 +73,8 @@ pub enum McpAction {
         /// Allow code.read to disclose excerpts from the explicitly selected files.
         #[arg(long)]
         allow_source_read: bool,
-        /// Expose one marker as ID:SOURCE:LINE from the selected source snapshot; repeatable.
-        #[arg(long = "marker", value_name = "ID:SOURCE:LINE")]
+        /// Expose an approved line or range: ID:SOURCE:LINE or ID:SOURCE:START-END (up to 32 lines); repeatable.
+        #[arg(long = "marker", value_name = "ID:SOURCE:LINE_OR_RANGE")]
         markers: Vec<String>,
     },
 }
