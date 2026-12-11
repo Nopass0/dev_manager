@@ -1,7 +1,8 @@
 //! In-memory inspection of the signed Windows release payload.
 
 use std::collections::TryReserveError;
-use std::io::{self, Cursor, Read};
+use std::fs::File;
+use std::io::{self, Cursor, Read, Seek, Write};
 
 use thiserror::Error;
 use zip::{CompressionMethod, ZipArchive};
@@ -102,9 +103,89 @@ impl InspectedWindowsCli {
         Ok(Self(image))
     }
 
+    /// Write the checked image to a new anonymous temporary file and verify readback.
+    ///
+    /// The inspected bytes are consumed. The result does not expose a path,
+    /// an execution handle or an installation target. An I/O or integrity
+    /// error discards the temporary file; the installed CLI is never touched.
+    ///
+    /// ```no_run
+    /// use dm_installer::windows_archive::InspectedWindowsCli;
+    /// fn stage_size(image: InspectedWindowsCli) -> Result<u64, Box<dyn std::error::Error>> {
+    ///     Ok(image.stage()?.image_len())
+    /// }
+    /// ```
+    pub fn stage(self) -> Result<StagedWindowsCli, WindowsStageError> {
+        let bytes = self.0;
+        let expected = ring::digest::digest(&ring::digest::SHA256, &bytes);
+        let mut file = tempfile::tempfile()?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        let mut staged = StagedWindowsCli {
+            file,
+            expected,
+            len: bytes.len() as u64,
+        };
+        staged.verify_contents()?;
+        Ok(staged)
+    }
+
     /// The original PE image bytes, without an install path or executable handle.
     pub fn bytes(&self) -> &[u8] {
         &self.0
+    }
+}
+
+/// Failure while staging an already inspected Windows image.
+#[derive(Debug, Error)]
+pub enum WindowsStageError {
+    /// The temporary file could not be created, written, synced or read.
+    #[error("could not stage the inspected Windows image")]
+    Io(#[from] io::Error),
+    /// The staged length or exact digest differs from the inspected image.
+    #[error("staged bytes no longer match the inspected image")]
+    Integrity,
+}
+
+/// Short-lived, non-installable image staging handle with no public filename.
+///
+/// Dropping the last file handle releases the anonymous temporary file.
+/// This is not an updater operation, a PE loader test, or a rollback record.
+pub struct StagedWindowsCli {
+    file: File,
+    expected: ring::digest::Digest,
+    len: u64,
+}
+
+impl StagedWindowsCli {
+    /// Return the inspected image length, not the archive's compressed length.
+    pub fn image_len(&self) -> u64 {
+        self.len
+    }
+
+    /// Recheck the length and SHA-256 of the same owned file handle.
+    ///
+    /// Reads only the inspected length and one EOF byte using a fixed 8 KiB
+    /// scratch buffer. Returns an I/O or integrity error on any disagreement.
+    pub fn verify_contents(&mut self) -> Result<(), WindowsStageError> {
+        if self.file.metadata()?.len() != self.len {
+            return Err(WindowsStageError::Integrity);
+        }
+        self.file.rewind()?;
+        let mut context = ring::digest::Context::new(&ring::digest::SHA256);
+        let mut remaining = self.len;
+        let mut block = [0u8; 8192];
+        while remaining != 0 {
+            let limit = remaining.min(block.len() as u64) as usize;
+            let chunk = &mut block[..limit];
+            self.file.read_exact(chunk)?;
+            context.update(chunk);
+            remaining -= limit as u64;
+        }
+        if self.file.read(&mut [0])? != 0 || context.finish().as_ref() != self.expected.as_ref() {
+            return Err(WindowsStageError::Integrity);
+        }
+        Ok(())
     }
 }
 

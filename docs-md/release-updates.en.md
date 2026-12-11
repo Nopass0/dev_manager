@@ -88,3 +88,5 @@ The draft updater can inspect a signed Windows ZIP in memory. It accepts only
 one unencrypted root member named `dm.exe`, using Stored or Deflate, verifies
 its length (up to 64 MiB) and AMD64 PE32+ console header, and returns read-only
 bytes. It does not write a file, run Windows code, install, or enable updates.
+
+The Windows pilot can copy an already inspected image into an anonymous temporary file and check its length and SHA-256 through the same handle. It does not expose an installation path, start the image or replace the installed CLI. Automatic updates remain disabled.

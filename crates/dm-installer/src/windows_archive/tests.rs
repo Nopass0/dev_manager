@@ -123,3 +123,30 @@ fn checks_a_trusted_windows_ci_archive_without_running_it() {
         .collect::<String>();
     assert_eq!(digest, exe_sha);
 }
+
+#[test]
+fn stages_only_inspected_bytes_and_rechecks_the_same_handle() {
+    let pe = crate::windows_image::test_console_image();
+    let payload = signed_payload(
+        Target::WindowsX64,
+        zip_file(CompressionMethod::Deflated, &[("dm.exe", &pe)]),
+    );
+    let mut staged = InspectedWindowsCli::from_payload(&payload)
+        .unwrap()
+        .stage()
+        .unwrap();
+    assert_eq!(staged.image_len(), pe.len() as u64);
+    staged.verify_contents().unwrap();
+    staged.verify_contents().unwrap();
+    staged.file.rewind().unwrap();
+    staged.file.write_all(b"!").unwrap();
+    assert!(matches!(
+        staged.verify_contents(),
+        Err(WindowsStageError::Integrity)
+    ));
+    staged.file.set_len(0).unwrap();
+    assert!(matches!(
+        staged.verify_contents(),
+        Err(WindowsStageError::Integrity)
+    ));
+}
