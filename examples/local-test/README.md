@@ -30,3 +30,12 @@ python verify.py path/to/dm
 On Windows pass the path to `dm.exe`. The verifier uses a disposable copy
 in a path containing spaces and Cyrillic characters, checks LF and CRLF,
 and confirms that incorrect fixture contents still fail.
+
+
+The verifier also passes `DM_ENV=failure` only to the child process and
+checks that `dm --env success test probe` takes precedence. It does not
+change your shell environment.
+
+Проверка передаёт `DM_ENV=failure` только дочернему процессу и
+подтверждает, что `dm --env success test probe` имеет приоритет.
+Переменные в вашей оболочке не меняются.

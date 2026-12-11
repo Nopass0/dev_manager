@@ -18,9 +18,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix="dm-example-") as scratch:
         project = Path(scratch) / "local test проект"
         shutil.copytree(source, project)
-        def dm(*args):
+        def dm(*args, profile=None):
+            child_env = env.copy()
+            if profile is not None:
+                child_env["DM_ENV"] = profile
             return subprocess.run(
-                [str(binary), *args], cwd=project, env=env,
+                [str(binary), *args], cwd=project, env=child_env,
                 capture_output=True, timeout=30,
             )
         fixture = project / "probe" / "fixture.txt"
@@ -39,6 +42,18 @@ def main():
                     f"{label}: failing profile was not preserved: {bad.stdout!r} {bad.stderr!r}"
                 )
 
+        ambient = dm("test", "probe", profile="failure")
+        if (ambient.returncode == 0
+                or b"DM_EXAMPLE_EXPECTED_FAILURE" not in ambient.stderr
+                or b"DM_EXAMPLE_PASS" in ambient.stdout):
+            raise RuntimeError(f"DM_ENV did not select the overlay: {ambient!r}")
+
+        explicit = dm("--env", "success", "test", "probe", profile="failure")
+        if (explicit.returncode != 0
+                or b"DM_EXAMPLE_PASS" not in explicit.stdout
+                or b"DM_EXAMPLE_EXPECTED_FAILURE" in explicit.stderr):
+            raise RuntimeError(f"--env did not override DM_ENV: {explicit!r}")
+
         fixture.write_bytes(b"wrong fixture\n")
         wrong = dm("test", "probe")
         if (wrong.returncode == 0
@@ -48,7 +63,7 @@ def main():
                 f"incorrect fixture accepted: {wrong.stdout!r} {wrong.stderr!r}"
             )
     print("Verified local-test example: LF/CRLF, service cwd, rejected bad fixture, "
-          "failure overlay, stdout/stderr, nonzero status")
+          "failure overlay, DM_ENV and CLI precedence, stdout/stderr, nonzero status")
 
 
 if __name__ == "__main__":
