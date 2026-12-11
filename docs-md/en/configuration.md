@@ -53,6 +53,8 @@ linter:                          # code analyzer
   auto_fix: false                # auto-remove unused code
 ```
 
+When a child config or environment overlay omits `env_file`, it inherits the preceding path. An explicit `env_file: .env` selects the default filename again. The path is resolved from the final project root.
+
 ## Service fields in detail
 
 ### `language`

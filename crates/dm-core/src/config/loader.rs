@@ -68,7 +68,7 @@ pub fn discover_config(start_dir: impl AsRef<Path>) -> DmResult<PathBuf> {
 /// 5. фильтрацию сервисов по `only_on`.
 pub fn load_resolved_config(path: &Path, env: Option<&str>) -> DmResult<Config> {
     // 1. Базовая цепочка extends → текущий файл.
-    let mut cfg = load_with_extends(path)?;
+    let mut layer = load_with_extends(path)?;
 
     // 2. Env-оверлей: dm.<env>.yaml в том же каталоге, если есть.
     let env_name = env
@@ -76,17 +76,18 @@ pub fn load_resolved_config(path: &Path, env: Option<&str>) -> DmResult<Config> 
         .or_else(|| std::env::var(DM_ENV_VAR).ok())
         .unwrap_or_default();
     if !env_name.is_empty() {
-        cfg.env = env_name.clone();
+        layer.config.env = env_name.clone();
         let overlay_path = path
             .parent()
             .unwrap_or(Path::new("."))
             .join(env_overlay_filename(&env_name));
         if overlay_path.is_file() {
             let overlay = load_with_extends(&overlay_path)?;
-            cfg = deep_merge(cfg, overlay);
+            layer = layer.overlay(overlay);
         }
     }
 
+    let mut cfg = layer.config;
     // 3. defaults → каждый сервис (deep-merge).
     if let Some(defaults) = cfg.defaults.clone() {
         apply_defaults(&mut cfg, &defaults);
@@ -105,14 +106,39 @@ pub fn load_resolved_config(path: &Path, env: Option<&str>) -> DmResult<Config> 
     Ok(cfg)
 }
 
+// Retain explicit file-level values through extends and environment merges.
+struct ConfigLayer {
+    config: Config,
+    explicit_env_file: bool,
+}
+
+impl ConfigLayer {
+    fn overlay(self, above: Self) -> Self {
+        let explicit_env_file = self.explicit_env_file || above.explicit_env_file;
+        let configured_path = above
+            .explicit_env_file
+            .then(|| above.config.env_file.clone());
+        let mut config = deep_merge(self.config, above.config);
+        // The public merge helper receives plain Config structs, which cannot
+        // distinguish omitted env_file from an explicit choice of ".env".
+        if let Some(path) = configured_path {
+            config.env_file = path;
+        }
+        Self {
+            config,
+            explicit_env_file,
+        }
+    }
+}
+
 /// Грузит конфиг с разрешением цепочки `extends` (рекурсивно, с защитой от циклов).
-fn load_with_extends(path: &Path) -> DmResult<Config> {
+fn load_with_extends(path: &Path) -> DmResult<ConfigLayer> {
     let mut visited: Vec<PathBuf> = Vec::new();
     load_with_extends_inner(path, &mut visited)
 }
 
 /// Рекурсивный помощник [`load_with_extends`]; `visited` — защита от циклов.
-fn load_with_extends_inner(path: &Path, visited: &mut Vec<PathBuf>) -> DmResult<Config> {
+fn load_with_extends_inner(path: &Path, visited: &mut Vec<PathBuf>) -> DmResult<ConfigLayer> {
     let canonical = paths::simplify(path);
     if visited.contains(&canonical) {
         return Err(DmError::invalid_config(format!(
@@ -126,20 +152,26 @@ fn load_with_extends_inner(path: &Path, visited: &mut Vec<PathBuf>) -> DmResult<
         path: path.to_path_buf(),
         source,
     })?;
-    let cfg: Config = serde_yaml::from_str(&raw)?;
+    let config: Config = serde_yaml::from_str(&raw)?;
+    // Keep schema validation and source locations from the original parser.
+    // Only the presence of this top-level key is needed in the second pass.
+    let explicit_env_file = serde_yaml::from_str::<HashMap<String, serde::de::IgnoredAny>>(&raw)
+        .is_ok_and(|fields| fields.contains_key("env_file"));
+    let layer = ConfigLayer {
+        config,
+        explicit_env_file,
+    };
 
     // Если есть extends — сначала грузим базу, потом мержим текущий сверху.
-    if let Some(extends_rel) = cfg.extends.as_ref() {
+    if let Some(extends_rel) = layer.config.extends.as_ref() {
         let base_path = path.parent().unwrap_or(Path::new(".")).join(extends_rel);
         let base = load_with_extends_inner(&base_path, visited)?;
-        // cfg — текущий (override), base — унаследованный.
-        // deep_merge(base, override): override выигрывает.
-        let mut merged = deep_merge(base, cfg);
+        let mut merged = base.overlay(layer);
         // После merge поле extends уже не нужно (оно разрешено).
-        merged.extends = None;
+        merged.config.extends = None;
         Ok(merged)
     } else {
-        Ok(cfg)
+        Ok(layer)
     }
 }
 
@@ -496,6 +528,56 @@ services:
         assert_eq!(cfg.env, "staging");
         assert_eq!(cfg.services["api"].order, 5); // overlay применился
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_explicit_default_env_file_can_override_an_inherited_path() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        struct Fixture(PathBuf);
+        impl Drop for Fixture {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            Fixture(env::temp_dir().join(format!("dm env layer {} {nonce}", std::process::id())));
+        std::fs::create_dir(&dir.0).unwrap();
+        let put = |name, text| std::fs::write(dir.0.join(name), text).unwrap();
+        let path = dir.0.join("dm.yaml");
+        put(
+            "base.yaml",
+            "version: 1\nenv_file: inherited.env\nservices:\n  api:\n    path: ./api\n    language: rust\n",
+        );
+        put("dm.yaml", "extends: base.yaml\n");
+        assert_eq!(
+            load_resolved_config(&path, Some("")).unwrap().env_file,
+            "inherited.env"
+        );
+        put("dm.dev.yaml", "project_name: dev\n");
+        assert_eq!(
+            load_resolved_config(&path, Some("dev")).unwrap().env_file,
+            "inherited.env"
+        );
+        put("dm.dev.yaml", "env_file: .env\n");
+        assert_eq!(
+            load_resolved_config(&path, Some("dev")).unwrap().env_file,
+            ".env"
+        );
+        put("reset.yaml", "env_file: .env\n");
+        put("dm.dev.yaml", "extends: reset.yaml\n");
+        assert_eq!(
+            load_resolved_config(&path, Some("dev")).unwrap().env_file,
+            ".env"
+        );
+        put("dm.yaml", "extends: base.yaml\nenv_file: .env\n");
+        assert_eq!(
+            load_resolved_config(&path, Some("")).unwrap().env_file,
+            ".env"
+        );
     }
 
     #[test]
