@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/hero-banner.svg" alt="Dev Manager — единый менеджер разработки микросервисов" width="880"/>
+  <img src="./assets/hero-banner.svg" alt="Dev Manager — единый менеджер разработки микросервисов" width="1120"/>
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@
 горячей перезагрузкой, мультиплексирует их логи в одну консоль и следит за
 изменениями кода. Git-команды, тесты, линтеры и деплой — тоже через `dm`.
 
-<p align="center"><em>Как выглядит <code>dm start</code>:</em></p>
+<p align="center"><em>Иллюстрация работы <code>dm start</code> (не скриншот):</em></p>
 <p align="center">
   <img src="./assets/demo-start.svg" alt="Демо dm start: цветные логи, hot-reload, корректный останов" width="680"/>
 </p>
@@ -108,6 +108,21 @@ C-компилятор (MSVC Build Tools на Windows, gcc/clang на Linux) —
 tree-sitter-грамматик. Системный `git` — для git-команд.
 
 ---
+
+## Наглядный справочник
+
+Это схемы команд, а не скриншоты. Запускай команды из папки проекта. В примерах сервис называется `api`, а Lua-файл уже существует.
+
+| Задача | Что делают команды |
+|---|---|
+| Подготовка и запуск | `dm setup` подготавливает проект. `dm start` запускает настроенные сервисы; `dm status` показывает их состояние. |
+| Просмотр вывода | `dm logs api` показывает вывод сервиса `api`. `dm restart api` перезапускает только его. |
+| Запуск Lua | Замени `scripts/smoke.lua` на путь к своему скрипту. Проверь вывод и код завершения до включения в большой сценарий. |
+| Обновление репозиториев проекта | `dm update` выполняет fast-forward-only pull в настроенных репозиториях. Сам бинарник `dm` эта команда **не** обновляет. |
+
+<p align="center"><img src="./assets/guide-first-run-ru.svg" width="1024" alt="Первый запуск: подготовка, запуск, статус"/></p>
+<p align="center"><img src="./assets/guide-logs-ru.svg" width="1024" alt="Вывод сервиса: статус, логи, перезапуск"/></p>
+<p align="center"><img src="./assets/guide-lua-ru.svg" width="1024" alt="Lua: путь скрипта, запуск, результат"/></p>
 
 ## Быстрый старт
 
