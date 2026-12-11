@@ -122,6 +122,10 @@ fn checks_a_trusted_windows_ci_archive_without_running_it() {
         .map(|b| format!("{b:02x}"))
         .collect::<String>();
     assert_eq!(digest, exe_sha);
+    let image_len = image.bytes().len() as u64;
+    let mut staged = image.stage().unwrap();
+    assert_eq!(staged.image_len(), image_len);
+    staged.verify_contents().unwrap();
 }
 
 #[test]
