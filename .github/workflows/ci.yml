@@ -98,6 +98,15 @@ jobs:
           New-Item -ItemType Directory -Path dist | Out-Null
           copy target\release\dm.exe dist\
           Compress-Archive -Path dist\dm.exe -DestinationPath ${{ matrix.archive }}
+      - name: Verify packaged Windows image with offline staging
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:DM_CI_WINDOWS_ARCHIVE = (Resolve-Path -LiteralPath '${{ matrix.archive }}').Path
+          $env:DM_CI_WINDOWS_EXE_SHA256 = (Get-FileHash -LiteralPath 'target/release/dm.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          cargo test --locked -p dm-installer checks_a_trusted_windows_ci_archive_without_running_it -- --ignored
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Smoke test packaged Lua CLI (Windows)
         if: runner.os == 'Windows'
         run: python scripts/smoke-release-zip-lua.py ${{ matrix.archive }}

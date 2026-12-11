@@ -63,7 +63,7 @@ Linux CI checks the ELF header, the x86-64 GNU interpreter, and the
 It then runs a Lua smoke test from the unpacked binary. This checks the CI
 artifact, not compatibility with every glibc version or a published release.
 
-Before uploading the Windows release artifact in CI, an isolated Lua smoke test runs the executable copied from the just-built ZIP: two distinct arguments, a working directory containing spaces, environment, exact UTF-8 bytes, including Cyrillic, in stdout and stderr, failure, dry-run and an external timeout. Quoted Windows shell arguments are not covered by this check. This does not run the updater or install anything.
+Before uploading the Windows release artifact in CI, an isolated Lua smoke test runs the executable copied from the just-built ZIP: two distinct arguments, a working directory containing spaces, environment, exact UTF-8 bytes, including Cyrillic, in stdout and stderr, failure, dry-run and an external timeout. This exercises a quoted argument with spaces through the Windows script runner. This does not run the updater or install anything.
 
 
 GNU/Linux CI normalizes archive timestamps and ownership and omits the gzip
@@ -97,3 +97,8 @@ The pilot also accepts an existing private scratch directory explicitly selected
 by the caller. It refuses relative paths, files and a linked final component.
 It does not install, replace, roll back, or update PATH. The caller must own
 the directory and keep its path stable.
+
+The Windows build runs that staging test before uploading the ZIP. Its expected
+SHA-256 comes from the original built executable, not from the archive. The
+fixture uses an offline test key; this check does not sign a public release,
+change PATH, install or start an update.
