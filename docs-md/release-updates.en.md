@@ -16,6 +16,20 @@ against glibc. It is not a musl-compatible artifact. Before publishing a
 Linux archive, verify that its ABI, name and signature agree. The updater
 does not fall back to a different ABI.
 
+## GNU/Linux archive runtime dependencies
+
+The archive contains `dm`, not its system libraries. The tested x86-64 build
+links to `libxdo.so.3`, `libxcb.so.1` and `libdbus-1.so.3` in addition to the GNU
+system libraries. Use your distribution’s packages. On Debian 13 they are
+`libxdo3`, `libxcb1` and `libdbus-1-3`. A missing library blocks even
+`dm --version`, whether or not you use desktop automation.
+
+The [exact CI archive](https://github.com/Nopass0/dev_manager/actions/runs/48789069453)
+failed to start on Debian 13 without `libxdo.so.3`. With the Debian libraries,
+`dm --version` and the packaged Lua smoke passed without installing Dev
+Manager. This did not test graphical input, minimum glibc compatibility or
+automatic updates.
+
 The experimental `Target::current()` API selects a package by the running binary’s build target, including its ABI, not by the host OS name. It returns `None` for unsupported combinations and never falls back from GNU to musl or from MSVC to GNU.
 
 Schema 1 requires the repository `Nopass0/dev_manager`, the selected release
