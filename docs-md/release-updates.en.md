@@ -30,6 +30,11 @@ failed to start on Debian 13 without `libxdo.so.3`. With the Debian libraries,
 Manager. This did not test graphical input, minimum glibc compatibility or
 automatic updates.
 
+The GNU/Linux CI archive checked on December 11, 2026 also requires the
+`GLIBC_2.39` symbol version. The Debian 12 loader (glibc 2.36) refuses to start
+that archive even with the desktop libraries present. This is a finding for
+the checked archive, not a compatibility promise for every later build.
+
 The experimental `Target::current()` API selects a package by the running binary’s build target, including its ABI, not by the host OS name. It returns `None` for unsupported combinations and never falls back from GNU to musl or from MSVC to GNU.
 
 Schema 1 requires the repository `Nopass0/dev_manager`, the selected release
