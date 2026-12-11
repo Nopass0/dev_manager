@@ -44,7 +44,13 @@ async function run() {
     }
 
     // A tap and a short motion never commit or display an insertion marker.
+    // Playwright can report a bounding box for a handle below the viewport.
+    // Position the handle using the browser before sending screen coordinates.
+    await grip('t2').scrollIntoViewIfNeeded();
     let start = center(await bounds(grip('t2')));
+    assert.equal(await page.evaluate(({x, y}) =>
+      document.elementFromPoint(x, y)?.closest('.drag-handle')?.closest('.card')?.dataset.id,
+    start), 't2');
     await act('touchStart', start);
     await act('touchMove', point(start.x + 3, start.y + 2));
     await act('touchEnd');
@@ -53,6 +59,8 @@ async function run() {
 
     let target = await bounds(card('t1'));
     const before = point(target.x + 70, target.y + 4);
+    assert.equal(await page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest('.card')?.dataset.id,
+      before), 't1');
     await act('touchStart', start);
     await act('touchMove', before);
     await page.locator('[data-id="t1"].drop-before').waitFor();

@@ -50,6 +50,27 @@ async function run() {
       await page.screenshot({path: process.env.DM_BOARD_SEARCH_SCREENSHOT});
     }
 
+    // An equivalent filter must not perform DOM writes or replace card nodes.
+    const equivalent = await search.evaluate(field => {
+      const ids = [...document.querySelectorAll('.card')];
+      const visible = ids.filter(card => !card.hidden);
+      const watcher = new MutationObserver(() => {});
+      watcher.observe(document.body, {subtree: true, attributes: true, childList: true, characterData: true});
+      field.value = 'café';
+      field.dispatchEvent(new Event('input', {bubbles: true}));
+      const mutations = watcher.takeRecords().length;
+      watcher.disconnect();
+      const after = [...document.querySelectorAll('.card')];
+      return {
+        mutations,
+        sameCards: ids.every((card, index) => card === after[index]),
+        sameVisible: visible.every((card, index) => card === after.filter(row => !row.hidden)[index]),
+        searchHasFocus: document.activeElement === field,
+      };
+    });
+    assert.deepEqual(equivalent, {mutations: 0, sameCards: true, sameVisible: true, searchHasFocus: true});
+    assert.deepEqual(await read(), seeded);
+
     await search.fill('несуществующая');
     assert.equal(await visible.count(), 0);
     assert.equal(await emptyHint('todo').textContent(), 'Нет совпадений в этой колонке.');

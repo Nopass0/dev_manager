@@ -6,7 +6,7 @@ const search = document.getElementById('board-search');
 const searchStatus = document.getElementById('board-search-status');
 const tagFilter = document.getElementById('board-tag');
 const clearFilters = document.getElementById('board-clear-filters');
-const cardTags = new WeakMap();
+const cardRows = new Map();
 const addForm = document.getElementById('board-add');
 const addInput = document.getElementById('nt');
 const addButton = document.getElementById('board-add-submit');
@@ -72,31 +72,39 @@ function filterCards() {
   const query = filterKey(search.value);
   const tag = tagFilter.value;
   filtering = query.length !== 0 || tag.length !== 0;
-  clearFilters.disabled = !loaded || (!search.value && !tag);
+  const clearDisabled = !loaded || (!search.value && !tag);
+  if (clearFilters.disabled !== clearDisabled) clearFilters.disabled = clearDisabled;
   let totalShown = 0;
   for (const column of columns) {
-    const cards = column.querySelectorAll('.card');
+    const cards = cardRows.get(column) || [];
     let shown = 0;
-    for (const card of cards) {
-      card.hidden = !card.dataset.titleKey.includes(query) || (tag !== '' && !cardTags.get(card).has(tag));
-      card.draggable = !filtering;
-      for (const button of card.querySelectorAll('button:not(.edit-card)')) button.disabled = filtering;
-      if (!card.hidden) shown++;
+    for (const {card, title, tags, restrictedActions} of cards) {
+      const visible = title.includes(query) && (tag === '' || tags.has(tag));
+      if (card.hidden === visible) card.hidden = !visible;
+      if (card.draggable === filtering) card.draggable = !filtering;
+      for (const button of restrictedActions) {
+        if (button.disabled !== filtering) button.disabled = filtering;
+      }
+      if (visible) shown++;
     }
-    column.querySelector('.column-count').textContent = filtering
-      ? `${shown}/${cards.length}` : String(cards.length);
+    const counter = column.querySelector('.column-count');
+    const count = filtering ? `${shown}/${cards.length}` : String(cards.length);
+    if (counter.textContent !== count) counter.textContent = count;
     const empty = column.querySelector('.column-empty');
-    empty.hidden = !loaded || shown > 0;
-    if (!empty.hidden) {
-      empty.textContent = cards.length > 0
+    const emptyHidden = !loaded || shown > 0;
+    if (empty.hidden !== emptyHidden) empty.hidden = emptyHidden;
+    if (!emptyHidden) {
+      const hint = cards.length > 0
         ? 'Нет совпадений в этой колонке.'
         : 'В колонке пока нет карточек.' + (filtering ? '' : ' Сюда можно переместить карточку.');
+      if (empty.textContent !== hint) empty.textContent = hint;
     }
     totalShown += shown;
   }
-  searchStatus.textContent = filtering
+  const status = filtering
     ? `Найдено: ${totalShown} из ${tasks.length}. Сбросьте поиск и фильтр, чтобы перемещать или удалять карточки.`
     : '';
+  if (searchStatus.textContent !== status) searchStatus.textContent = status;
 }
 
 function render() {
@@ -105,12 +113,12 @@ function render() {
     const list = document.getElementById(status);
     const items = tasks.filter(task => task.status === status);
     list.replaceChildren();
+    const rows = [];
+    cardRows.set(column, rows);
     items.forEach((task, index) => {
       const card = document.createElement('article');
       card.className = 'card';
       card.dataset.id = task.id;
-      card.dataset.titleKey = filterKey(task.title);
-      cardTags.set(card, new Set((task.tags || []).map(filterKey)));
       card.draggable = true;
       card.tabIndex = 0;
 
@@ -144,6 +152,12 @@ function render() {
       const details = makeCardDetails(task);
       if (details) card.append(details);
       list.append(card);
+      rows.push({
+        card,
+        title: filterKey(task.title),
+        tags: new Set((task.tags || []).map(filterKey)),
+        restrictedActions: [...actions.children].filter(action => action !== edit),
+      });
 
       card.addEventListener('pointerdown', event => {
         card.draggable = !filtering && event.pointerType !== 'touch'
