@@ -90,6 +90,7 @@ jobs:
           smoke="$(mktemp -d)"
           trap 'rm -rf -- "$smoke"' EXIT
           tar -xzf "${{ matrix.archive }}" -C "$smoke"
+          DM_CI_LINUX_GNU_MEMBER="$smoke/dm" cargo test --locked -p dm-installer reads_trusted_ci_linux_gnu_member_without_launching -- --ignored
           bash scripts/smoke-linux-release-lua.sh "$smoke/dm"
       - name: Package (Windows)
         if: runner.os == 'Windows'

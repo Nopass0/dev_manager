@@ -102,3 +102,9 @@ The Windows build runs that staging test before uploading the ZIP. Its expected
 SHA-256 comes from the original built executable, not from the archive. The
 fixture uses an offline test key; this check does not sign a public release,
 change PATH, install or start an update.
+
+The stricter GNU/Linux member check also requires exactly one bounded
+`PT_INTERP` containing the exact NUL-terminated
+`/lib64/ld-linux-x86-64.so.2` path. It rejects a missing, different or
+duplicate interpreter. It does not execute the file, check the installed
+glibc version or enable automatic updates.

@@ -15,6 +15,8 @@ pub enum LinuxImageError {
     Segment,
     #[error("entry point is not in a file-backed executable segment")]
     Entry,
+    #[error("expected one exact GNU x86-64 program interpreter")]
+    Interpreter,
 }
 
 /// Check the shape of an ELF64 x86-64 candidate member without executing it.
@@ -34,6 +36,47 @@ pub enum LinuxImageError {
 /// assert_eq!(inspect_linux_x64_cli(b"not an ELF"), Err(LinuxImageError::Header));
 /// ```
 pub fn inspect_linux_x64_cli(image: &[u8]) -> Result<(), LinuxImageError> {
+    checked_program_table(image).map(|_| ())
+}
+
+/// Confirm the exact interpreter used by the project's GNU/Linux x86-64 artifact.
+///
+/// First validates the bounded ELF and executable entry point. Then requires
+/// exactly one PT_INTERP containing the known NUL-terminated GNU loader path.
+/// This is an additional identity check, not proof the dependencies are present
+/// on the host, an archive decoder, or permission to execute or install.
+///
+/// # Errors
+/// Returns the structural ELF error, or [LinuxImageError::Interpreter] when
+/// the interpreter is missing, different, out of bounds or appears twice.
+///
+/// ```
+/// use dm_installer::linux_image::{inspect_linux_gnu_release_member, LinuxImageError};
+/// assert_eq!(inspect_linux_gnu_release_member(b"not ELF"), Err(LinuxImageError::Header));
+/// ```
+pub fn inspect_linux_gnu_release_member(image: &[u8]) -> Result<(), LinuxImageError> {
+    const GNU_INTERPRETER: &[u8] = b"/lib64/ld-linux-x86-64.so.2\0";
+    let mut found = false;
+    for segment in checked_program_table(image)?.chunks_exact(56) {
+        if le32(segment, 0) != 3 {
+            continue;
+        }
+        let start = usize::try_from(le64(segment, 8)).map_err(|_| LinuxImageError::Interpreter)?;
+        let end = start
+            .checked_add(GNU_INTERPRETER.len())
+            .ok_or(LinuxImageError::Interpreter)?;
+        if found
+            || le64(segment, 32) != GNU_INTERPRETER.len() as u64
+            || image.get(start..end) != Some(GNU_INTERPRETER)
+        {
+            return Err(LinuxImageError::Interpreter);
+        }
+        found = true;
+    }
+    found.then_some(()).ok_or(LinuxImageError::Interpreter)
+}
+
+fn checked_program_table(image: &[u8]) -> Result<&[u8], LinuxImageError> {
     use LinuxImageError::{Architecture, Entry, Header, ImageKind, ProgramTable, Segment};
     const HEADER: usize = 64;
     const PROGRAM_HEADER: usize = 56;
@@ -90,7 +133,7 @@ pub fn inspect_linux_x64_cli(image: &[u8]) -> Result<(), LinuxImageError> {
     if !entry_backed {
         return Err(Entry);
     }
-    Ok(())
+    Ok(table)
 }
 
 fn le16(data: &[u8], at: usize) -> u16 {
@@ -136,6 +179,59 @@ mod tests {
                 assert!(inspect_linux_x64_cli(&image[..end]).is_err());
             }
         }
+    }
+
+    #[test]
+    fn gnu_target_requires_one_exact_bounded_interpreter() {
+        const PATH: &[u8] = b"/lib64/ld-linux-x86-64.so.2\0";
+        let fallback = fixture(3);
+        assert_eq!(inspect_linux_x64_cli(&fallback), Ok(()));
+        assert_eq!(
+            inspect_linux_gnu_release_member(&fallback),
+            Err(LinuxImageError::Interpreter)
+        );
+
+        let mut elf = fallback;
+        elf.resize(288, 0);
+        elf[56..58].copy_from_slice(&2u16.to_le_bytes());
+        elf[120..124].copy_from_slice(&3u32.to_le_bytes());
+        elf[128..136].copy_from_slice(&240u64.to_le_bytes());
+        elf[152..160].copy_from_slice(&(PATH.len() as u64).to_le_bytes());
+        elf[240..240 + PATH.len()].copy_from_slice(PATH);
+        assert_eq!(inspect_linux_gnu_release_member(&elf), Ok(()));
+        for (offset, bytes) in [
+            (56, &3u16.to_le_bytes()[..]),
+            (128, &u64::MAX.to_le_bytes()[..]),
+            (152, &(PATH.len() as u64 + 1).to_le_bytes()[..]),
+            (240, b"/lib/ld-musl-x86_64.so.1"),
+            (240 + PATH.len() - 1, b"X"),
+        ] {
+            let mut changed = elf.clone();
+            changed[offset..offset + bytes.len()].copy_from_slice(bytes);
+            if offset == 56 {
+                changed.copy_within(120..176, 176);
+            }
+            assert_eq!(
+                inspect_linux_gnu_release_member(&changed),
+                Err(LinuxImageError::Interpreter),
+                "offset {offset}"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the actual published CI artifact member"]
+    fn reads_trusted_ci_linux_gnu_member_without_launching() {
+        use std::io::Read;
+        let path = std::env::var_os("DM_CI_LINUX_GNU_MEMBER").expect("fixture path");
+        let bytes = std::fs::File::open(path).unwrap();
+        let mut data = Vec::new();
+        bytes
+            .take(64 * 1024 * 1024 + 1)
+            .read_to_end(&mut data)
+            .unwrap();
+        assert!(data.len() <= 64 * 1024 * 1024);
+        inspect_linux_gnu_release_member(&data).unwrap();
     }
 
     #[test]
