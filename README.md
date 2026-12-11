@@ -238,6 +238,7 @@ dm new service auth --template=rust-axum
 | Example | What it demonstrates |
 |---|---|
 | [**fullstack**](./examples/fullstack/) | Rust API + Vite frontend + Postgres/Redis in Docker |
+| [**local-test**](./examples/local-test/) | Offline test example: service directory, environment overlay and nonzero result |
 | [**multi-repo**](./examples/multi-repo/) | Microservices in separate git repositories |
 | [**polyglot**](./examples/polyglot/) | Rust + Go + Python with config inheritance & environments |
 | [**go-monorepo**](./examples/go-monorepo/) | Go monorepo with shared package |

@@ -56,6 +56,14 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      - name: Verify offline local-test example (Linux)
+        if: runner.os == 'Linux'
+        run: python3 examples/local-test/verify.py target/debug/dm
+
+      - name: Verify offline local-test example (Windows)
+        if: runner.os == 'Windows'
+        run: python examples/local-test/verify.py target/debug/dm.exe
+
   build-release:
     name: Release build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
