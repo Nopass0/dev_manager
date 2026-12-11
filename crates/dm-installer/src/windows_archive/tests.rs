@@ -123,7 +123,8 @@ fn checks_a_trusted_windows_ci_archive_without_running_it() {
         .collect::<String>();
     assert_eq!(digest, exe_sha);
     let image_len = image.bytes().len() as u64;
-    let mut staged = image.stage().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let mut staged = image.stage_in(scratch.path()).unwrap();
     assert_eq!(staged.image_len(), image_len);
     staged.verify_contents().unwrap();
 }
@@ -153,4 +154,78 @@ fn stages_only_inspected_bytes_and_rechecks_the_same_handle() {
         staged.verify_contents(),
         Err(WindowsStageError::Integrity)
     ));
+}
+
+#[test]
+fn stages_in_private_scratch_without_changing_existing_entries() {
+    let pe = crate::windows_image::test_console_image();
+    let payload = signed_payload(
+        Target::WindowsX64,
+        zip_file(CompressionMethod::Stored, &[("dm.exe", &pe)]),
+    );
+    let scratch = tempfile::tempdir().unwrap();
+    let sentinel = scratch.path().join("dm.exe");
+    fs::write(&sentinel, b"the previous bytes").unwrap();
+    let mut staged = InspectedWindowsCli::from_payload(&payload)
+        .unwrap()
+        .stage_in(scratch.path())
+        .unwrap();
+    assert_eq!(staged.image_len(), pe.len() as u64);
+    staged.verify_contents().unwrap();
+    assert_eq!(fs::read(&sentinel).unwrap(), b"the previous bytes");
+    drop(staged);
+    assert_eq!(fs::read_dir(scratch.path()).unwrap().count(), 1);
+    assert_eq!(fs::read(&sentinel).unwrap(), b"the previous bytes");
+}
+
+#[test]
+fn rejects_relative_file_and_missing_scratch_without_creating_paths() {
+    let pe = crate::windows_image::test_console_image();
+    let payload = signed_payload(
+        Target::WindowsX64,
+        zip_file(CompressionMethod::Stored, &[("dm.exe", &pe)]),
+    );
+    let inspected = || InspectedWindowsCli::from_payload(&payload).unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let file = scratch.path().join("ordinary-file");
+    let missing = scratch.path().join("not-yet-created");
+    fs::write(&file, b"keep").unwrap();
+    assert!(matches!(
+        inspected().stage_in(Path::new(".")),
+        Err(WindowsStageError::Scratch)
+    ));
+    assert!(matches!(
+        inspected().stage_in(&file),
+        Err(WindowsStageError::Scratch)
+    ));
+    assert!(matches!(
+        inspected().stage_in(&missing),
+        Err(WindowsStageError::Io(e)) if e.kind() == io::ErrorKind::NotFound
+    ));
+    assert!(!missing.exists());
+    assert_eq!(fs::read(&file).unwrap(), b"keep");
+}
+
+#[cfg(unix)]
+#[test]
+fn refuses_a_symbolic_link_to_a_scratch_directory() {
+    let pe = crate::windows_image::test_console_image();
+    let payload = signed_payload(
+        Target::WindowsX64,
+        zip_file(CompressionMethod::Stored, &[("dm.exe", &pe)]),
+    );
+    let scratch = tempfile::tempdir().unwrap();
+    let real = scratch.path().join("real");
+    let link = scratch.path().join("alias");
+    fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    for alias in [link.clone(), link.join("."), link.join("")] {
+        assert!(matches!(
+            InspectedWindowsCli::from_payload(&payload)
+                .unwrap()
+                .stage_in(&alias),
+            Err(WindowsStageError::Scratch)
+        ));
+    }
+    assert_eq!(fs::read_dir(real).unwrap().count(), 0);
 }

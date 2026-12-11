@@ -1,8 +1,9 @@
 //! In-memory inspection of the signed Windows release payload.
 
 use std::collections::TryReserveError;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, Cursor, Read, Seek, Write};
+use std::path::Path;
 
 use thiserror::Error;
 use zip::{CompressionMethod, ZipArchive};
@@ -116,9 +117,59 @@ impl InspectedWindowsCli {
     /// }
     /// ```
     pub fn stage(self) -> Result<StagedWindowsCli, WindowsStageError> {
+        self.write_stage(tempfile::tempfile()?)
+    }
+
+    /// Stage in an existing caller-selected private directory.
+    ///
+    /// `scratch` must be absolute and owned by the caller for the entire
+    /// operation. Never pass a shared directory or paths taken from a release
+    /// asset. No destination directory is created, no stage filename is
+    /// returned, and no installation or rollback occurs.
+    ///
+    /// # Errors
+    /// A relative path, non-directory or final path component that is a
+    /// symbolic link/reparse point is refused. Existing ancestors and
+    /// concurrent path changes are the caller's responsibility. Staging or
+    /// hashing errors have the same behavior as [Self::stage].
+    ///
+    /// ```no_run
+    /// use dm_installer::windows_archive::InspectedWindowsCli;
+    /// fn verify_in_private_temp(image: InspectedWindowsCli) -> Result<u64, Box<dyn std::error::Error>> {
+    ///     let scratch = tempfile::tempdir()?;
+    ///     let mut stage = image.stage_in(scratch.path())?;
+    ///     stage.verify_contents()?;
+    ///     Ok(stage.image_len())
+    /// }
+    /// ```
+    pub fn stage_in(self, scratch: &Path) -> Result<StagedWindowsCli, WindowsStageError> {
+        if !scratch.is_absolute() {
+            return Err(WindowsStageError::Scratch);
+        }
+        let (parent, name) = scratch
+            .parent()
+            .zip(scratch.file_name())
+            .ok_or(WindowsStageError::Scratch)?;
+        // Strip a trailing separator or dot before inspecting the last entry.
+        let scratch = parent.join(name);
+        let metadata = fs::symlink_metadata(&scratch)?;
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            return Err(WindowsStageError::Scratch);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            const REPARSE_POINT: u32 = 0x400;
+            if metadata.file_attributes() & REPARSE_POINT != 0 {
+                return Err(WindowsStageError::Scratch);
+            }
+        }
+        self.write_stage(tempfile::tempfile_in(scratch)?)
+    }
+
+    fn write_stage(self, mut file: File) -> Result<StagedWindowsCli, WindowsStageError> {
         let bytes = self.0;
         let expected = ring::digest::digest(&ring::digest::SHA256, &bytes);
-        let mut file = tempfile::tempfile()?;
         file.write_all(&bytes)?;
         file.sync_all()?;
         let mut staged = StagedWindowsCli {
@@ -139,6 +190,9 @@ impl InspectedWindowsCli {
 /// Failure while staging an already inspected Windows image.
 #[derive(Debug, Error)]
 pub enum WindowsStageError {
+    /// Caller supplied a relative, unsupported or non-directory location.
+    #[error("staging requires an existing absolute private directory")]
+    Scratch,
     /// The temporary file could not be created, written, synced or read.
     #[error("could not stage the inspected Windows image")]
     Io(#[from] io::Error),
