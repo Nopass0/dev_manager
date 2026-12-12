@@ -111,6 +111,17 @@ log.info("PACKAGED_LUA_NEGATIVE_PASS")
 
     ok = run("verify.lua")
     assert ok.returncode == 0 and b"PACKAGED_LUA_EXACT_PASS" in ok.stdout, (ok.returncode, ok.stdout, ok.stderr)
+    # Force the inline preview's byte boundary into the first Cyrillic character.
+    prefix = 'fs.write("inline-proof", "'
+    value = "x" * (79 - len(prefix.encode("ascii"))) + "ёж🙂"
+    inline = run("-e", prefix + value + '")')
+    assert inline.returncode == 0, inline
+    assert (workspace / "inline-proof").read_bytes() == value.encode("utf-8")
+    filename = "пример скрипта.lua"
+    (workspace / filename).write_text('fs.write("named-proof", "файл с пробелом")\n', encoding="utf-8")
+    named = run(filename)
+    assert named.returncode == 0, named
+    assert (workspace / "named-proof").read_bytes() == "файл с пробелом".encode("utf-8")
     for script, marker in [
         ("env-update.lua", b"PACKAGED_LUA_ENV_UPDATE_PASS"),
         ("env-original.lua", b"PACKAGED_LUA_ENV_ISOLATION_PASS"),

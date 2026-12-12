@@ -27,6 +27,14 @@ EOF
 export DOT_DM_CWD="$tmp" DOT_DM_CHECK='ephemeral value'
 "$bin" lua verify.lua > out 2>err
 grep -q LUA_EXACT_PASS out
+# The 80-byte preview ends inside a multibyte character; execution must
+# still see the whole inline script and write its exact UTF-8 payload.
+inline="$(printf '%s' 'fs.write("inline-proof", "'; printf 'x%.0s' {1..53}; printf '%s' 'ёж🙂")')"
+"$bin" lua -e "$inline" >out 2>err
+test "$(cat inline-proof)" = "$(printf 'x%.0s' {1..53})ёж🙂"
+printf '%s\n' 'fs.write("named-proof", "файл с пробелом")' > 'пример скрипта.lua'
+"$bin" lua 'пример скрипта.lua' >out 2>err
+test "$(cat named-proof)" = 'файл с пробелом'
 cat > env-update.lua <<'EOF'
 assert(dm_os.getenv("DOT_DM_SCOPE") == "original fixture")
 dm_os.setenv("DOT_DM_SCOPE", "changed in Lua")
