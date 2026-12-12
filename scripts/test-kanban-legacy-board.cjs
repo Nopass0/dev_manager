@@ -126,6 +126,37 @@ async function run(binary) {
     assert.equal(await details.evaluate(node => node.open), false);
     await unchanged();
 
+    // At a narrow viewport, Escape cancels a changed draft and restores the
+    // originating edit button. Reopening must read the original description.
+    await page.setViewportSize({width: 390, height: 844});
+    const edit = first.locator('.edit-card');
+    const editor = page.locator('#edit-dialog');
+    const field = editor.locator('#edit-card-description');
+    page.on('request', watchDrag);
+    await edit.press('Enter');
+    await editor.waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'edit-card-title');
+    await page.keyboard.press('Tab');
+    assert.equal(await field.evaluate(node => node === document.activeElement), true);
+    await page.keyboard.insertText('Временный текст');
+    assert.notEqual(await field.inputValue(), a.description);
+    await page.keyboard.press('Escape');
+    await editor.waitFor({state: 'hidden'});
+    await page.waitForFunction(() =>
+      document.activeElement === document.querySelector('[data-id=t8] .edit-card'));
+    await edit.press('Enter');
+    await editor.waitFor();
+    assert.equal(await field.inputValue(), a.description);
+    const bounds = await editor.boundingBox();
+    const width = await page.evaluate(() => document.documentElement.clientWidth);
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
+    await page.keyboard.press('Escape');
+    await editor.waitFor({state: 'hidden'});
+    await unchanged();
+    assert.deepEqual(dragRequests, []);
+    page.off('request', watchDrag);
+    await page.setViewportSize({width: 1080, height: 760});
+
     const tags = page.getByRole('combobox', {name: 'Метка'});
     const titles = () => page.locator('.card:visible .title').allTextContents();
     const search = page.getByRole('searchbox', {name: 'Поиск по названиям'});
