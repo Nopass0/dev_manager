@@ -287,7 +287,7 @@ notify:
   events: [crash]
 ```
 
-Full schema: [docs/configuration.md](https://nopass0.github.io/dev_manager/configuration/)
+Full schema: [configuration.md](./docs-md/en/configuration.md)
 
 ---
 
@@ -326,15 +326,15 @@ Full schema: [docs/configuration.md](https://nopass0.github.io/dev_manager/confi
 | Page | Topic |
 |---|---|
 | [Getting Started](https://nopass0.github.io/dev_manager/) | Install, first run |
-| [Configuration](https://nopass0.github.io/dev_manager/configuration/) | Full dm.yaml schema |
-| [Commands](https://nopass0.github.io/dev_manager/commands/) | All 55+ commands |
-| [Templates](https://nopass0.github.io/dev_manager/templates/) | Project templates guide |
+| [Configuration](./docs-md/en/configuration.md) | Full dm.yaml schema |
+| [Commands](https://nopass0.github.io/dev_manager/#commands) | Quick command reference |
+| [Templates](https://nopass0.github.io/dev_manager/#templates) | Project templates guide |
 | [Multi-repo](./examples/multi-repo/) | Cross-repo git operations |
-| [Code Analysis](https://nopass0.github.io/dev_manager/code-analysis/) | DRY/KISS/unused/graph |
-| [Build Pipeline](https://nopass0.github.io/dev_manager/build-pipeline/) | Multi-stage builds |
-| [Kanban Board](https://nopass0.github.io/dev_manager/kanban/) | Local task board |
-| [Recipes](https://nopass0.github.io/dev_manager/recipes/) | Typical workflows |
-| [Troubleshooting](https://nopass0.github.io/dev_manager/troubleshooting/) | Common issues |
+| [Code Analysis](./docs-md/en/code-analysis.md) | DRY/KISS/unused/graph |
+| [Build Pipeline](./examples/multilang-build/) | Multi-stage builds |
+| [Kanban Board](https://nopass0.github.io/dev_manager/#commands) | Local task board |
+| [Recipes](./examples/) | Typical workflows |
+| [Troubleshooting](./docs-md/en/installation.md#troubleshooting) | Common issues |
 | [Contributing](./CONTRIBUTING.md) | How to add features |
 
 **Examples** (`examples/`): fullstack, multi-repo, polyglot, go-monorepo,
