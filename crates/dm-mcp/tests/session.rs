@@ -542,12 +542,19 @@ fn marker_output_schema_describes_point_range_and_empty_results() {
             json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
             request(5, "tools/list", json!({})),
             request(6, "tools/call", json!({"name":"project.markers"})),
-            request(7, "tools/call", json!({"name":"project.markers","arguments":{"id":"absent"}})),
+            request(
+                7,
+                "tools/call",
+                json!({"name":"project.markers","arguments":{"id":"absent"}}),
+            ),
         ],
     );
     let tools = replies[1]["result"]["tools"].as_array().unwrap();
     assert!(!tools.iter().any(|tool| tool["name"] == "code.read"));
-    let markers = tools.iter().find(|tool| tool["name"] == "project.markers").unwrap();
+    let markers = tools
+        .iter()
+        .find(|tool| tool["name"] == "project.markers")
+        .unwrap();
     let schema = &markers["outputSchema"];
     assert_eq!(schema["required"], json!(["markers"]));
     let markers = &schema["properties"]["markers"];
@@ -556,14 +563,22 @@ fn marker_output_schema_describes_point_range_and_empty_results() {
     assert_eq!(markers["items"]["additionalProperties"], false);
     assert_eq!(markers["items"]["properties"]["endLine"]["type"], "integer");
     let all = &replies[2]["result"]["structuredContent"];
-    assert_eq!(all, &json!({"markers":[
-        {"id":"point","path":"sample.rs","line":1},
-        {"id":"span","path":"sample.rs","line":1,"endLine":2}
-    ]}));
-    assert_eq!(replies[3]["result"]["structuredContent"], json!({"markers":[]}));
-    assert_eq!(serde_json::from_str::<Value>(
-        replies[2]["result"]["content"][0]["text"].as_str().unwrap()
-    ).unwrap(), *all);
+    assert_eq!(
+        all,
+        &json!({"markers":[
+            {"id":"point","path":"sample.rs","line":1},
+            {"id":"span","path":"sample.rs","line":1,"endLine":2}
+        ]})
+    );
+    assert_eq!(
+        replies[3]["result"]["structuredContent"],
+        json!({"markers":[]})
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(replies[2]["result"]["content"][0]["text"].as_str().unwrap())
+            .unwrap(),
+        *all
+    );
 }
 
 #[test]
