@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- `dm git stash|branch|rebase` сообщает ненулевой код при любой ошибке после обработки всех репозиториев. / Cross-repo Git commands return nonzero if any repository fails.
+
 - В логах дочерних процессов отдельно декодируются строки stdout и stderr: некорректные байты UTF-8 помечаются `�`, следующие строки продолжают поступать. / Child logs replace malformed UTF-8 with `�` and continue reading both streams.
 
 - Предпросмотр `dm lua -e` и `--dry-run` сохраняет целые символы UTF-8 на границе строки.

@@ -43,6 +43,11 @@ pub async fn run(args: GitArgs) -> DmResult<()> {
             &format!("с ошибками: {}/{}", ok, results.len()),
             warn_style(),
         );
+        let failed = results.len() - ok;
+        return Err(dm_core::DmError::Process(format!(
+            "Git-операция не прошла в {failed} из {} репозиториев",
+            results.len()
+        )));
     }
     Ok(())
 }
