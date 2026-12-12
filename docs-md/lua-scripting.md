@@ -13,6 +13,10 @@ echo 'log.info("Hello from Lua!")' > test.lua
 dm lua test.lua
 ```
 
+Передайте имя файла с пробелами одним аргументом: `dm lua "пример скрипта.lua"`.
+Для однострочной команды используйте `dm lua -e "log.info('привет')"`.
+В журнал выводится короткий UTF-8 предпросмотр, но выполняется полный скрипт.
+
 ## API Reference
 
 ### `log` — логирование
@@ -73,6 +77,10 @@ dm_os.setenv("NODE_ENV", "production")
 -- Текущий каталог:
 local cwd = dm_os.cwd()
 ```
+
+`dm_os.setenv` меняет окружение текущего процесса `dm`. Последующие команды
+через `dm_os.exec` наследуют новое значение, но оно не сохраняется в терминале,
+из которого запустили `dm`, и не переносится в отдельный запуск `dm lua`.
 
 ### `http` — HTTP клиент
 
@@ -539,3 +547,16 @@ log.info("UI test completed, screenshot saved")
 auto.hotkey({"alt"}, "f4")
 p.wait()
 ```
+
+
+### Кавычки в командах Lua / Quoting Lua shell commands
+
+`dm_os.exec` и `dm_os.spawn` принимают **текст команды оболочки**,
+а не массив аргументов. Например, `dm_os.exec([[python probe.py "with spaces" after]])`
+передаёт два отдельных аргумента после имени скрипта. На Windows текст
+обрабатывает `cmd.exe` без AutoRun, на Linux — `sh`. Не подставляйте
+недоверенный ввод в текст команды.
+
+`dm_os.exec` and `dm_os.spawn` take trusted shell text, not an argv list.
+Put quotes around an argument with spaces. Windows uses `cmd.exe` without
+AutoRun; Linux uses `sh`. Do not interpolate untrusted input into shell text.

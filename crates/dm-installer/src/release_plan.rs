@@ -1,0 +1,169 @@
+//! Read-only policy for reviewing an official Dev Manager release.
+//!
+//! This module plans manifest verification. It neither verifies a signature
+//! nor downloads, extracts, installs or executes anything.
+
+const MAX_ASSETS: usize = 64;
+const MANIFEST: &str = "dm-release-manifest.json";
+const SIGNATURE: &str = "dm-release-manifest.json.sig";
+pub(super) const MAX_MANIFEST_BYTES: u64 = 32 * 1024;
+const MAX_SIGNATURE_BYTES: u64 = 1024;
+pub(super) const MAX_ARCHIVE_BYTES: u64 = 128 * 1024 * 1024;
+const OFFICIAL_DOWNLOAD_ROOT: &str = "https://github.com/Nopass0/dev_manager/releases/download";
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct StableVersion([u64; 3]);
+
+impl StableVersion {
+    fn parse(value: &str) -> Option<Self> {
+        let value = value.strip_prefix('v').unwrap_or(value);
+        let mut parts = value.split('.');
+        let mut version = [0; 3];
+        for number in &mut version {
+            let part = parts.next()?;
+            if part.is_empty()
+                || (part.len() > 1 && part.starts_with('0'))
+                || !part.bytes().all(|b| b.is_ascii_digit())
+            {
+                return None;
+            }
+            *number = part.parse().ok()?;
+        }
+        parts.next().is_none().then_some(Self(version))
+    }
+}
+
+/// A release build target supported by the policy, not a claim a release exists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    WindowsX64,
+    LinuxGnuX64,
+    MacArm64,
+}
+
+impl Target {
+    pub(super) const ALL: [Self; 3] = [Self::WindowsX64, Self::LinuxGnuX64, Self::MacArm64];
+
+    /// Select the release target matching this binary's build configuration.
+    ///
+    /// Returns `None` when OS, architecture or ABI is not supported. This is
+    /// not host probing: under emulation it still follows the binary's target.
+    /// It does not select a fallback ABI or prove an archive is available.
+    ///
+    /// ```
+    /// use dm_installer::release_plan::Target;
+    ///
+    /// match Target::current() {
+    ///     Some(target) => println!("Review updates for {target:?}"),
+    ///     None => println!("Keep the current build"),
+    /// }
+    /// ```
+    pub fn current() -> Option<Self> {
+        Self::from_triple(env!("DM_INSTALLER_BUILD_TARGET"))
+    }
+
+    fn from_triple(triple: &str) -> Option<Self> {
+        match triple {
+            "x86_64-pc-windows-msvc" => Some(Self::WindowsX64),
+            "x86_64-unknown-linux-gnu" => Some(Self::LinuxGnuX64),
+            "aarch64-apple-darwin" => Some(Self::MacArm64),
+            _ => None,
+        }
+    }
+
+    pub(super) fn archive(self) -> &'static str {
+        match self {
+            Self::WindowsX64 => "dm-x86_64-pc-windows-msvc.zip",
+            Self::LinuxGnuX64 => "dm-x86_64-unknown-linux-gnu.tar.gz",
+            Self::MacArm64 => "dm-aarch64-apple-darwin.tar.gz",
+        }
+    }
+}
+
+/// Why a release cannot reach manifest review.
+#[derive(Debug, PartialEq, Eq)]
+pub enum PlanError {
+    InvalidInstalledVersion,
+    TooLarge,
+    NotStable,
+    NotNewer,
+    MissingOrInvalidAsset(&'static str),
+}
+
+/// Candidate metadata for a later signature-verification stage.
+/// This is deliberately not an authorization to install an executable.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ManifestReview {
+    pub tag: String,
+    pub manifest_url: String,
+    pub signature_url: String,
+    pub expected_archive_name: &'static str,
+    /// Advertised archive length; the signed manifest must agree.
+    pub expected_archive_size: u64,
+}
+
+/// Typed metadata from one release; no external URLs are accepted.
+pub struct ReleaseMetadata<'a> {
+    pub tag: &'a str,
+    pub draft: bool,
+    pub prerelease: bool,
+    pub assets: &'a [ReleaseAsset<'a>],
+}
+
+/// An asset caption and advertised length, not proof of content.
+#[derive(Clone)]
+pub struct ReleaseAsset<'a> {
+    pub name: &'a str,
+    pub size: u64,
+}
+
+fn check_asset(
+    assets: &[ReleaseAsset<'_>],
+    name: &'static str,
+    limit: u64,
+) -> Result<u64, PlanError> {
+    let mut found = assets.iter().filter(|asset| asset.name == name);
+    let first = found.next().ok_or(PlanError::MissingOrInvalidAsset(name))?;
+    if first.size == 0 || first.size > limit || found.next().is_some() {
+        return Err(PlanError::MissingOrInvalidAsset(name));
+    }
+    Ok(first.size)
+}
+
+/// Decide whether one official GitHub Releases entry is worth reviewing.
+///
+/// The inputs are the installed stable version, the intended build target and
+/// typed release metadata. Reject older, incomplete or ambiguous releases.
+/// The returned URLs use only the fixed official repository; untrusted URL fields
+/// are ignored. This function does not make network calls or write files.
+pub fn plan_manifest_review(
+    installed: &str,
+    target: Target,
+    release: &ReleaseMetadata<'_>,
+) -> Result<ManifestReview, PlanError> {
+    let installed = StableVersion::parse(installed).ok_or(PlanError::InvalidInstalledVersion)?;
+    if release.assets.len() > MAX_ASSETS || release.tag.len() > 64 {
+        return Err(PlanError::TooLarge);
+    }
+    if release.draft || release.prerelease || !release.tag.starts_with('v') {
+        return Err(PlanError::NotStable);
+    }
+    let version = StableVersion::parse(&release.tag).ok_or(PlanError::NotStable)?;
+    if version <= installed {
+        return Err(PlanError::NotNewer);
+    }
+    let archive_size = check_asset(release.assets, target.archive(), MAX_ARCHIVE_BYTES)?;
+    check_asset(release.assets, MANIFEST, MAX_MANIFEST_BYTES)?;
+    check_asset(release.assets, SIGNATURE, MAX_SIGNATURE_BYTES)?;
+    let base = format!("{OFFICIAL_DOWNLOAD_ROOT}/{}", release.tag);
+    Ok(ManifestReview {
+        tag: release.tag.to_owned(),
+        manifest_url: format!("{base}/{MANIFEST}"),
+        signature_url: format!("{base}/{SIGNATURE}"),
+        expected_archive_name: target.archive(),
+        expected_archive_size: archive_size,
+    })
+}
+
+#[cfg(test)]
+mod tests;

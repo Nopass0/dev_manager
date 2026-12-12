@@ -5,9 +5,16 @@
 
 ## [Unreleased]
 
+- Упаковка GNU/Linux фиксирует метаданные и отказывается заменять готовый архив. / GNU/Linux release packaging is reproducible for the same binary and never overwrites an existing archive.
+
+- CI: Lua-проверка Windows ZIP использует один контрольный процесс с точными stdout/stderr и отдельной диагностикой кода выхода. / The Windows ZIP Lua smoke uses one deterministic child and reports exit and stream mismatches separately.
+
+- Проверка релиза определяет ОС, архитектуру и ABI текущей сборки без подмены неподдерживаемой цели.
 - В логах дочерних процессов отдельно декодируются строки stdout и stderr: некорректные байты UTF-8 помечаются `�`, следующие строки продолжают поступать. / Child logs replace malformed UTF-8 with `�` and continue reading both streams.
 
 - Предпросмотр `dm lua -e` и `--dry-run` сохраняет целые символы UTF-8 на границе строки.
+- Офлайн-проверка архива обновления по подписанному размеру и SHA-256; автоустановка пока отключена.
+- Черновик обновления проверяет единственный dm.exe в подписанном Windows ZIP без установки. / The updater draft inspects the single dm.exe in a signed Windows ZIP without installing it.
 
 - `dm test` возвращает ненулевой код после сводки, если любой запущенный тест не прошёл; пропущенные сервисы больше не засчитываются.
 

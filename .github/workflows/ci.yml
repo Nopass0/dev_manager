@@ -64,7 +64,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         include:
           - os: ubuntu-latest
-            archive: dm-x86_64-unknown-linux-musl.tar.gz
+            archive: dm-x86_64-unknown-linux-gnu.tar.gz
           - os: windows-latest
             archive: dm-x86_64-pc-windows-msvc.zip
     steps:
@@ -80,9 +80,18 @@ jobs:
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
-          rm -rf dist && mkdir -p dist
-          cp target/release/dm dist/
-          tar -czf ${{ matrix.archive }} -C dist dm
+          bash scripts/package-linux-release.sh target/release/dm
+          bash scripts/test-package-linux-release.sh target/release/dm
+      - name: Smoke test packaged Lua CLI (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          smoke="$(mktemp -d)"
+          trap 'rm -rf -- "$smoke"' EXIT
+          tar -xzf "${{ matrix.archive }}" -C "$smoke"
+          DM_CI_LINUX_GNU_MEMBER="$smoke/dm" cargo test --locked -p dm-installer reads_trusted_ci_linux_gnu_member_without_launching -- --ignored
+          bash scripts/smoke-linux-release-lua.sh "$smoke/dm"
       - name: Package (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -90,6 +99,18 @@ jobs:
           New-Item -ItemType Directory -Path dist | Out-Null
           copy target\release\dm.exe dist\
           Compress-Archive -Path dist\dm.exe -DestinationPath ${{ matrix.archive }}
+      - name: Verify packaged Windows image with offline staging
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:DM_CI_WINDOWS_ARCHIVE = (Resolve-Path -LiteralPath '${{ matrix.archive }}').Path
+          $env:DM_CI_WINDOWS_EXE_SHA256 = (Get-FileHash -LiteralPath 'target/release/dm.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          cargo test --locked -p dm-installer checks_a_trusted_windows_ci_archive_without_running_it -- --ignored
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke test packaged Lua CLI (Windows)
+        if: runner.os == 'Windows'
+        run: python scripts/smoke-release-zip-lua.py ${{ matrix.archive }}
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

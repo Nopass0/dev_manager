@@ -29,7 +29,13 @@
 //!
 //! Все операции с PATH идемпотентны: повторный запуск не дублирует записи.
 
+pub mod archive_check;
+pub mod linux_image;
+pub mod release_plan;
 pub mod scripts;
+pub mod signed_manifest;
+pub mod windows_archive;
+pub mod windows_image;
 
 use dm_core::error::{DmError, DmResult};
 use std::path::{Path, PathBuf};

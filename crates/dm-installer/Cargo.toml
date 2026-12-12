@@ -12,3 +12,8 @@ thiserror.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 directories.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ring = "0.17.14"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+tempfile = "=3.27.0"
