@@ -95,6 +95,33 @@ async function run(binary) {
     assert.deepEqual(await details.locator('li').allTextContents(), a.tags);
     assert.equal(await details.locator('.card-priority').textContent(), 'Приоритет: 3');
     assert.equal(await page.locator('[data-id=t11] details').count(), 0);
+
+    // The caption is selectable text, not a drag handle; check real mouse
+    // input against the first line and require the stored bytes to stay put.
+    const description = details.locator('.card-description');
+    const firstLine = await description.evaluate(node => {
+      const range = document.createRange();
+      range.setStart(node.firstChild, 0);
+      range.setEnd(node.firstChild, node.textContent.indexOf('\n'));
+      const {x, y, width, height} = range.getBoundingClientRect();
+      return {x, y, width, height};
+    });
+    const dragRequests = [];
+    const watchDrag = request => {
+      if (request.method() !== 'GET') dragRequests.push(request.url());
+    };
+    page.on('request', watchDrag);
+    await page.mouse.move(firstLine.x + 1, firstLine.y + firstLine.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(firstLine.x + firstLine.width - 1,
+      firstLine.y + firstLine.height / 2, {steps: 12});
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => window.getSelection().toString()), 'Строка 1');
+    assert.equal(await page.locator('.dragging').count(), 0);
+    await unchanged();
+    assert.deepEqual(dragRequests, []);
+    page.off('request', watchDrag);
+
     await summary.press('Space');
     assert.equal(await details.evaluate(node => node.open), false);
     await unchanged();
