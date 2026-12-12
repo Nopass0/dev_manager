@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 use std::io;
 
-const MAX_MARKERS: usize = 16;
+pub(crate) const MAX_MARKERS: usize = 16;
 const MAX_SPAN_LINES: usize = 32;
 
 #[derive(Serialize, Debug, PartialEq, Eq)]

@@ -244,6 +244,16 @@ fn dispatch(
                             "idPrefix":{"type":"string","minLength":1,"maxLength":32,"pattern":"^[a-z][a-z0-9_-]*$"}
                         },"required":["sourceId","start","end"],"additionalProperties":false}
                     },"maxProperties":1,"additionalProperties":false},
+                    "outputSchema":{"type":"object","properties":{
+                        "markers":{"type":"array","maxItems":markers::MAX_MARKERS,"items":{
+                            "type":"object","properties":{
+                                "id":{"type":"string","minLength":1,"maxLength":32,"pattern":"^[a-z][a-z0-9_-]*$"},
+                                "path":{"type":"string","minLength":1,"maxLength":256},
+                                "line":{"type":"integer","minimum":1,"maximum":4294967295u64},
+                                "endLine":{"type":"integer","minimum":1,"maximum":4294967295u64}
+                            },"required":["id","path","line"],"additionalProperties":false
+                        }}
+                    },"required":["markers"],"additionalProperties":false},
                     "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}));
             }
             ok(json!({"tools":tools}))

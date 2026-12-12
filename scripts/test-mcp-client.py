@@ -11,6 +11,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
+from jsonschema import Draft202012Validator
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -294,7 +295,15 @@ async def check(binary: Path) -> None:
         async with stdio_client(ranges) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
+                tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+                assert set(tools) == {"project.info", "code.search", "project.markers"}
+                schema = tools["project.markers"].outputSchema
+                assert schema is not None
+                Draft202012Validator.check_schema(schema)
+                validator = Draft202012Validator(schema)
                 listing = await session.call_tool("project.markers", {})
+                validator.validate(listing.structuredContent)
+                assert json.loads(listing.content[0].text) == listing.structuredContent
                 assert listing.structuredContent == {"markers": [
                     {"id": "area", "path": "src/fixture.rs", "line": 1, "endLine": 2},
                     {"id": "point", "path": "src/fixture.rs", "line": 1},
@@ -305,6 +314,13 @@ async def check(binary: Path) -> None:
                 scope["sourceRange"]["start"] = scope["sourceRange"]["end"] = 3
                 outside = await session.call_tool("project.markers", scope)
                 assert outside.structuredContent == {"markers": []}
+                validator.validate(outside.structuredContent)
+                assert json.loads(outside.content[0].text) == outside.structuredContent
+                point = listing.structuredContent["markers"][1]
+                assert not validator.is_valid({"markers": [{**point, "line": 0}]})
+                assert not validator.is_valid({"markers": [{**point, "endLine": "2"}]})
+                assert not validator.is_valid({"markers": [{**point, "text": "unexpected"}]})
+                assert not validator.is_valid({"markers": [point] * 17})
                 assert "code.read" not in {tool.name for tool in (await session.list_tools()).tools}
         # Startup mistakes fail before stdio negotiation; one malformed
         # marker must not leave a reduced session running.

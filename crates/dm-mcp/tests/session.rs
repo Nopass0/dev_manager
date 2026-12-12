@@ -528,6 +528,45 @@ fn marker_range_and_prefix_intersect_without_reading_source() {
 }
 
 #[test]
+fn marker_output_schema_describes_point_range_and_empty_results() {
+    let temp = Temp::new();
+    fs::write(temp.0.join("sample.rs"), "fixture one\nfixture two\n").unwrap();
+    let project = ProjectSnapshot::open(&temp.0, &["sample.rs".into()])
+        .unwrap()
+        .with_markers(&["point:sample.rs:1".into(), "span:sample.rs:1-2".into()])
+        .unwrap();
+    let replies = drive(
+        &project,
+        &[
+            begin(),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            request(5, "tools/list", json!({})),
+            request(6, "tools/call", json!({"name":"project.markers"})),
+            request(7, "tools/call", json!({"name":"project.markers","arguments":{"id":"absent"}})),
+        ],
+    );
+    let tools = replies[1]["result"]["tools"].as_array().unwrap();
+    assert!(!tools.iter().any(|tool| tool["name"] == "code.read"));
+    let markers = tools.iter().find(|tool| tool["name"] == "project.markers").unwrap();
+    let schema = &markers["outputSchema"];
+    assert_eq!(schema["required"], json!(["markers"]));
+    let markers = &schema["properties"]["markers"];
+    assert_eq!(markers["maxItems"], 16);
+    assert_eq!(markers["items"]["required"], json!(["id", "path", "line"]));
+    assert_eq!(markers["items"]["additionalProperties"], false);
+    assert_eq!(markers["items"]["properties"]["endLine"]["type"], "integer");
+    let all = &replies[2]["result"]["structuredContent"];
+    assert_eq!(all, &json!({"markers":[
+        {"id":"point","path":"sample.rs","line":1},
+        {"id":"span","path":"sample.rs","line":1,"endLine":2}
+    ]}));
+    assert_eq!(replies[3]["result"]["structuredContent"], json!({"markers":[]}));
+    assert_eq!(serde_json::from_str::<Value>(
+        replies[2]["result"]["content"][0]["text"].as_str().unwrap()
+    ).unwrap(), *all);
+}
+
+#[test]
 fn literal_search_can_bound_one_snapshot_to_inclusive_lines() {
     let temp = Temp::new();
     fs::write(
