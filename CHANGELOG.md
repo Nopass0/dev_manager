@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- `dm alias`, `dm x` и `dmx` возвращают ошибку, если дочерняя команда завершилась с ошибкой. / Alias commands return a failing status when the child command fails.
+
 - В логах дочерних процессов отдельно декодируются строки stdout и stderr: некорректные байты UTF-8 помечаются `�`, следующие строки продолжают поступать. / Child logs replace malformed UTF-8 with `�` and continue reading both streams.
 
 - Предпросмотр `dm lua -e` и `--dry-run` сохраняет целые символы UTF-8 на границе строки.

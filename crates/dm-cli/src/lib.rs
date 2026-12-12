@@ -188,7 +188,7 @@ pub enum Command {
     Update,
     /// Реестр TODO/FIXME/HACK по коду с авторами (git blame).
     Todo,
-    /// Пользовательские алиасы-шорткаты из ~/.dm/aliases или dm.yaml.
+    /// Запустить шорткат из dm.yaml; ошибка команды даёт ненулевой код.
     Alias { name: String, args: Vec<String> },
 }
 
