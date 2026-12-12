@@ -73,6 +73,22 @@ assert({"cwd:lower() == expected:lower()" if win else "cwd == expected"})
 log.info("PACKAGED_LUA_EXACT_PASS")
 '''
     (workspace / "verify.lua").write_text(payload, encoding="utf-8")
+    env_command = f'{python.name} env-probe.py'
+    (workspace / "env-probe.py").write_text(
+        "import os, sys\nsys.stdout.write(os.environ['DOT_DM_SCOPE'])\n", encoding="utf-8"
+    )
+    (workspace / "env-update.lua").write_text(f'''local name = "DOT_DM_SCOPE"
+assert(dm_os.getenv(name) == "original fixture")
+dm_os.setenv(name, "changed in Lua")
+assert(dm_os.getenv(name) == "changed in Lua")
+local subprocess = dm_os.exec([=[{env_command}]=])
+assert(subprocess.code == 0 and subprocess.stdout == "changed in Lua" and subprocess.stderr == "")
+log.info("PACKAGED_LUA_ENV_UPDATE_PASS")
+''', encoding="utf-8")
+    (workspace / "env-original.lua").write_text(
+        'assert(dm_os.getenv("DOT_DM_SCOPE") == "original fixture")\n'
+        'log.info("PACKAGED_LUA_ENV_ISOLATION_PASS")\n', encoding="utf-8"
+    )
     negative = f'''local command = [=[{command}]=]
 local expected = tonumber(dm_os.getenv("DOT_DM_EXPECT"))
 if expected == 91 then command = [=[{python.name} probe.py wrong]=] end
@@ -95,6 +111,12 @@ log.info("PACKAGED_LUA_NEGATIVE_PASS")
 
     ok = run("verify.lua")
     assert ok.returncode == 0 and b"PACKAGED_LUA_EXACT_PASS" in ok.stdout, (ok.returncode, ok.stdout, ok.stderr)
+    for script, marker in [
+        ("env-update.lua", b"PACKAGED_LUA_ENV_UPDATE_PASS"),
+        ("env-original.lua", b"PACKAGED_LUA_ENV_ISOLATION_PASS"),
+    ]:
+        checked = run(script, DOT_DM_SCOPE="original fixture")
+        assert checked.returncode == 0 and marker in checked.stdout, checked
     other = workspace / "other"
     other.mkdir()
     for expected, overrides in [

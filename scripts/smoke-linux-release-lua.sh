@@ -27,6 +27,23 @@ EOF
 export DOT_DM_CWD="$tmp" DOT_DM_CHECK='ephemeral value'
 "$bin" lua verify.lua > out 2>err
 grep -q LUA_EXACT_PASS out
+cat > env-update.lua <<'EOF'
+assert(dm_os.getenv("DOT_DM_SCOPE") == "original fixture")
+dm_os.setenv("DOT_DM_SCOPE", "changed in Lua")
+assert(dm_os.getenv("DOT_DM_SCOPE") == "changed in Lua")
+local child = dm_os.exec([[printf '%s' "$DOT_DM_SCOPE"]])
+assert(child.code == 0 and child.stdout == "changed in Lua" and child.stderr == "")
+log.info("LUA_ENV_UPDATE_PASS")
+EOF
+cat > env-original.lua <<'EOF'
+assert(dm_os.getenv("DOT_DM_SCOPE") == "original fixture")
+log.info("LUA_ENV_ISOLATION_PASS")
+EOF
+export DOT_DM_SCOPE='original fixture'
+"$bin" lua env-update.lua >out 2>err
+grep -q LUA_ENV_UPDATE_PASS out
+"$bin" lua env-original.lua >out 2>err
+grep -q LUA_ENV_ISOLATION_PASS out
 cat > negative.lua <<'EOF'
 local command = "sh ./probe.sh 'words with spaces'"
 if dm_os.getenv("DOT_DM_EXPECT") == "91" then command = "sh ./probe.sh wrong" end
