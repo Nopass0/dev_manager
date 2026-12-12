@@ -49,6 +49,8 @@ function filterKey(text) {
 
 function refreshTagOptions() {
   const chosen = tagFilter.value;
+  const selected = tagFilter.selectedOptions[0];
+  const chosenLabel = selected?.dataset.label || selected?.textContent || chosen;
   const labels = new Map();
   for (const task of tasks) {
     for (const label of task.tags || []) {
@@ -62,9 +64,15 @@ function refreshTagOptions() {
   for (const [key, display] of [...labels].sort(([a], [b]) => compare.compare(a, b))) {
     options.append(new Option(display, key));
   }
+  if (chosen && !labels.has(chosen)) {
+    // A refresh from another tab must not silently broaden this user's filter.
+    const missing = new Option(`Метка больше не используется: ${chosenLabel}`, chosen);
+    missing.dataset.label = chosenLabel;
+    options.append(missing);
+  }
   tagFilter.replaceChildren(options);
-  tagFilter.value = labels.has(chosen) ? chosen : '';
-  tagFilter.disabled = labels.size === 0;
+  tagFilter.value = chosen;
+  tagFilter.disabled = labels.size === 0 && !chosen;
 }
 
 // Filtering only hides live rows: persisted data and DOM order stay unchanged.

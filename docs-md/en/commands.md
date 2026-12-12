@@ -69,7 +69,9 @@ Cards with existing descriptions, labels or nonzero priorities show a collapsed 
 
 [Chromium capture at 390 px: Clear filters is available on mobile](../../assets/kanban-clear-filters-mobile.webp).
 
-[Actual 390 px Chromium capture with an active label filter](../../assets/kanban-tag-filter-mobile.webp).
+[Actual 390 px Chromium capture with an active label filter](../../assets/kanban-tag-filter-mobile.webp). If another tab removes the selected label, the filter stays active until you clear it or select another label.
+
+[Actual 390 px Chromium capture: a deleted last label remains selected](../../assets/kanban-missing-tag-mobile.webp). With Playwright and Chromium installed, run `DM_BINARY=./target/debug/dm node scripts/test-kanban-missing-tag.cjs` (set `DM_BINARY` to the built executable on Windows). It starts its own temporary board and two browser tabs.
 
 ![Live local board: legacy card details opened at 390 px](../../assets/kanban-card-details.webp)
 
