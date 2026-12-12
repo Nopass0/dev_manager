@@ -63,6 +63,32 @@ test "$(cat inline-proof)" = "$(printf 'x%.0s' {1..53})ёж🙂"
 printf '%s\n' 'fs.write("named-proof", "файл с пробелом")' > 'пример скрипта.lua'
 "$bin" lua 'пример скрипта.lua' >out 2>err
 test "$(cat named-proof)" = 'файл с пробелом'
+# An absolute script path does not change the caller's working directory.
+mkdir 'рабочая папка' 'папка скриптов' 'другая папка'
+script="$tmp/папка скриптов/проверка пути.lua"
+cat > "$script" <<'LUA'
+assert(dm_os.cwd() == dm_os.getenv("DOT_DM_EXPECTED_RUNDIR"), "cwd mismatch")
+local child = dm_os.exec([[pwd -P && printf '%s' "точные байты"]])
+assert(child.code == 0 and child.stderr == "")
+assert(child.stdout == dm_os.cwd() .. "\nточные байты")
+fs.write("результат Lua.txt", "written relative to invocation")
+log.info("LUA_CYRILLIC_CWD_PASS")
+LUA
+(
+    cd "$tmp/рабочая папка"
+    DOT_DM_EXPECTED_RUNDIR="$(pwd -P)" timeout 15 "$bin" lua "$script" >out 2>err
+    grep -Fq LUA_CYRILLIC_CWD_PASS out
+    test "$(cat 'результат Lua.txt')" = 'written relative to invocation'
+)
+test ! -e "$tmp/папка скриптов/результат Lua.txt"
+(
+    cd "$tmp/другая папка"
+    code=0
+    DOT_DM_EXPECTED_RUNDIR="$tmp/рабочая папка" timeout 15 "$bin" lua "$script" >out 2>err || code=$?
+    test "$code" = 1
+    grep -Fq 'cwd mismatch' err
+    test ! -e 'результат Lua.txt'
+)
 cat > env-update.lua <<'EOF'
 assert(dm_os.getenv("DOT_DM_SCOPE") == "original fixture")
 dm_os.setenv("DOT_DM_SCOPE", "changed in Lua")

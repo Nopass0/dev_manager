@@ -102,6 +102,11 @@ The two archive checks also capture more than 64 KiB per child stream
 and check both exact byte sequences and exit code 19. An external timeout
 bounds the test if the fixture stalls.
 
+The Linux smoke also invokes a Lua file by absolute path from a different
+working directory containing Cyrillic and spaces. `dm_os.cwd()`, the child
+`pwd -P`, and relative output use the caller’s directory, not the script’s
+directory. A run from an unexpected directory fails without writing there.
+
 The smoke tests also pass input to `dm lua` and confirm that a command started
 by `dm_os.exec` instead receives EOF. The same probe reads the supplied bytes
 when run directly.
