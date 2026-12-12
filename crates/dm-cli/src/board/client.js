@@ -1,0 +1,457 @@
+'use strict';
+
+const columns = [...document.querySelectorAll('.column')];
+const message = document.getElementById('message');
+const search = document.getElementById('board-search');
+const searchStatus = document.getElementById('board-search-status');
+const tagFilter = document.getElementById('board-tag');
+const clearFilters = document.getElementById('board-clear-filters');
+const cardRows = new Map();
+const addForm = document.getElementById('board-add');
+const addInput = document.getElementById('nt');
+const addButton = document.getElementById('board-add-submit');
+let addRevision = 0;
+let filtering = false;
+let loaded = false;
+let tasks = [];
+let dragged = null;
+let marker = null;
+let busy = false;
+let dragPoint = null;
+let scrollFrame = 0;
+let touchDrag = null;
+const TOUCH_START_DISTANCE = 8;
+const openMoveDialog = bindMoveDialog({
+  getTasks: () => tasks,
+  move: (id, where, before, onConflict) => move(id, where, before, onConflict),
+  report: () => message.textContent,
+});
+
+const openEditDialog = bindEditDialog({save: editCard});
+
+function clearMarker() {
+  if (marker) marker.classList.remove('drop-before', 'drop-end');
+  marker = null;
+}
+
+function cardAction(text, title, callback) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = text;
+  button.setAttribute('aria-label', title);
+  button.addEventListener('click', callback);
+  return button;
+}
+
+function filterKey(text) {
+  return text.trim().toLowerCase().normalize('NFC');
+}
+
+function refreshTagOptions() {
+  const chosen = tagFilter.value;
+  const labels = new Map();
+  for (const task of tasks) {
+    for (const label of task.tags || []) {
+      const key = filterKey(label);
+      if (key && !labels.has(key)) labels.set(key, label.trim());
+    }
+  }
+  const options = document.createDocumentFragment();
+  options.append(new Option('Все метки', ''));
+  const compare = new Intl.Collator(document.documentElement.lang || 'ru');
+  for (const [key, display] of [...labels].sort(([a], [b]) => compare.compare(a, b))) {
+    options.append(new Option(display, key));
+  }
+  tagFilter.replaceChildren(options);
+  tagFilter.value = labels.has(chosen) ? chosen : '';
+  tagFilter.disabled = labels.size === 0;
+}
+
+// Filtering only hides live rows: persisted data and DOM order stay unchanged.
+function filterCards() {
+  const query = filterKey(search.value);
+  const tag = tagFilter.value;
+  filtering = query.length !== 0 || tag.length !== 0;
+  const clearDisabled = !loaded || (!search.value && !tag);
+  if (clearFilters.disabled !== clearDisabled) clearFilters.disabled = clearDisabled;
+  let totalShown = 0;
+  for (const column of columns) {
+    const cards = cardRows.get(column) || [];
+    let shown = 0;
+    for (const {card, title, tags, restrictedActions} of cards) {
+      const visible = title.includes(query) && (tag === '' || tags.has(tag));
+      if (card.hidden === visible) card.hidden = !visible;
+      if (card.draggable === filtering) card.draggable = !filtering;
+      for (const button of restrictedActions) {
+        if (button.disabled !== filtering) button.disabled = filtering;
+      }
+      if (visible) shown++;
+    }
+    const counter = column.querySelector('.column-count');
+    const count = filtering ? `${shown}/${cards.length}` : String(cards.length);
+    if (counter.textContent !== count) counter.textContent = count;
+    const empty = column.querySelector('.column-empty');
+    const emptyHidden = !loaded || shown > 0;
+    if (empty.hidden !== emptyHidden) empty.hidden = emptyHidden;
+    if (!emptyHidden) {
+      const hint = cards.length > 0
+        ? 'Нет совпадений в этой колонке.'
+        : 'В колонке пока нет карточек.' + (filtering ? '' : ' Сюда можно переместить карточку.');
+      if (empty.textContent !== hint) empty.textContent = hint;
+    }
+    totalShown += shown;
+  }
+  const status = filtering
+    ? `Найдено: ${totalShown} из ${tasks.length}. Сбросьте поиск и фильтр, чтобы перемещать или удалять карточки.`
+    : '';
+  if (searchStatus.textContent !== status) searchStatus.textContent = status;
+}
+
+function render() {
+  for (const column of columns) {
+    const status = column.dataset.status;
+    const list = document.getElementById(status);
+    const items = tasks.filter(task => task.status === status);
+    list.replaceChildren();
+    const rows = [];
+    cardRows.set(column, rows);
+    items.forEach((task, index) => {
+      const card = document.createElement('article');
+      card.className = 'card';
+      card.dataset.id = task.id;
+      card.draggable = true;
+      card.tabIndex = 0;
+
+      const title = document.createElement('div');
+      title.className = 'title';
+      title.textContent = task.title;
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      if (index > 0) actions.append(cardAction('↑', 'Поднять карточку', () => move(task.id, status, items[index - 1].id)));
+      if (index < items.length - 1) actions.append(cardAction('↓', 'Опустить карточку', () => move(task.id, status, items[index + 2]?.id)));
+      for (const [destination, label] of [['todo', 'Todo'], ['doing', 'Doing'], ['done', 'Done']]) {
+        if (destination !== status) actions.append(cardAction(label, 'Переместить в ' + label, () => move(task.id, destination)));
+      }
+      actions.append(cardAction('Переместить…', 'Переместить в выбранную позицию',
+        event => { if (!busy && !dragged && !touchDrag) openMoveDialog(task, event.currentTarget); }));
+      const edit = cardAction('Изменить', 'Редактировать карточку', event => {
+        if (!busy && !dragged && !touchDrag) openEditDialog(task, event.currentTarget);
+      });
+      edit.className = 'edit-card';
+      actions.append(edit);
+      const remove = cardAction('✕', 'Удалить карточку', () => mutate('/api/delete/' + encodeURIComponent(task.id)));
+      remove.className = 'del';
+      actions.append(remove);
+      const handle = document.createElement('span');
+      handle.className = 'drag-handle';
+      handle.textContent = '⠿';
+      handle.title = 'Перетащить карточку';
+      handle.setAttribute('aria-hidden', 'true');
+      bindTouchHandle(handle, card);
+      card.append(title, handle, actions);
+      const details = makeCardDetails(task);
+      if (details) card.append(details);
+      list.append(card);
+      rows.push({
+        card,
+        title: filterKey(task.title),
+        tags: new Set((task.tags || []).map(filterKey)),
+        restrictedActions: [...actions.children].filter(action => action !== edit),
+      });
+
+      card.addEventListener('pointerdown', event => {
+        card.draggable = !filtering && event.pointerType !== 'touch'
+          && !(event.target instanceof Element && event.target.closest('button, .card-details'));
+      });
+      card.addEventListener('dragstart', event => {
+        if (filtering || busy || touchDrag || !event.dataTransfer
+          || (event.target instanceof Element && event.target.closest('.card-details'))) {
+          return event.preventDefault();
+        }
+        dragged = card;
+        card.classList.add('dragging');
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', task.id);
+      });
+      card.addEventListener('dragend', () => {
+        card.classList.remove('dragging');
+        dragged = null;
+        stopDragScroll();
+        clearMarker();
+      });
+    });
+  }
+}
+
+function touchColumn(x, y) {
+  return document.elementFromPoint(x, y)?.closest('.column');
+}
+
+function dragAnchor(column, y) {
+  return marker && column.contains(marker)
+    ? (marker === column ? undefined : marker)
+    : targetIn(column, y);
+}
+
+function finishTouchDrag() {
+  const gesture = touchDrag;
+  if (!gesture) return;
+  touchDrag = null;
+  gesture.card.classList.remove('dragging');
+  if (dragged === gesture.card) dragged = null;
+  stopDragScroll();
+  clearMarker();
+  if (gesture.handle.hasPointerCapture(gesture.pointerId)) {
+    gesture.handle.releasePointerCapture(gesture.pointerId);
+  }
+}
+
+function bindTouchHandle(handle, card) {
+  handle.addEventListener('pointerdown', event => {
+    if (filtering || event.pointerType !== 'touch' || !event.isPrimary || busy || dragged || touchDrag) return;
+    handle.setPointerCapture(event.pointerId);
+    touchDrag = {handle, card, pointerId: event.pointerId, x: event.clientX, y: event.clientY};
+  });
+  handle.addEventListener('pointermove', event => {
+    const gesture = touchDrag;
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    if (busy) return finishTouchDrag();
+    const {clientX: x, clientY: y} = event;
+    if (!dragged) {
+      if (Math.hypot(x - gesture.x, y - gesture.y) < TOUCH_START_DISTANCE) return;
+      dragged = card;
+      card.classList.add('dragging');
+    }
+    const column = touchColumn(x, y);
+    if (!column) {
+      stopDragScroll();
+      return clearMarker();
+    }
+    showMarker(column, y);
+    dragPoint = {x, y};
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(dragScroll);
+  });
+  handle.addEventListener('pointerup', event => {
+    if (event.pointerId !== touchDrag?.pointerId) return;
+    const column = dragged && !busy ? touchColumn(event.clientX, event.clientY) : null;
+    const before = column && dragAnchor(column, event.clientY);
+    finishTouchDrag();
+    if (column) move(card.dataset.id, column.dataset.status, before?.dataset.id);
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    handle.addEventListener(type, event => {
+      if (event.pointerId === touchDrag?.pointerId) finishTouchDrag();
+    });
+  }
+}
+
+document.addEventListener('pointerdown', event => {
+  if (event.pointerType === 'touch' && touchDrag && event.pointerId !== touchDrag.pointerId) {
+    finishTouchDrag();
+  }
+}, {capture: true});
+
+function targetIn(column, y) {
+  return [...column.querySelectorAll('.card')].find(card => {
+    const bounds = card.getBoundingClientRect();
+    return card !== dragged && y < bounds.top + bounds.height / 2;
+  });
+}
+
+function showMarker(column, y) {
+  const before = targetIn(column, y);
+  const next = before || column;
+  if (next === marker) return;
+  clearMarker();
+  marker = next;
+  marker.classList.add(before ? 'drop-before' : 'drop-end');
+}
+
+function stopDragScroll() {
+  dragPoint = null;
+  if (scrollFrame) cancelAnimationFrame(scrollFrame);
+  scrollFrame = 0;
+}
+
+// Scroll the document only while a drag is over a column edge.
+// After each scroll, recompute the insertion marker at the same pointer.
+function dragScroll() {
+  scrollFrame = 0;
+  if (!dragged || busy || !dragPoint) return;
+  const {x, y} = dragPoint;
+  const column = document.elementFromPoint(x, y)?.closest('.column');
+  if (!column) return clearMarker();
+  const edge = Math.min(72, innerHeight / 8);
+  const amount = matchMedia('(prefers-reduced-motion: reduce)').matches ? 7 : 14;
+  const delta = y < edge ? -amount : y > innerHeight - edge ? amount : 0;
+  if (!delta) return;
+  const previous = scrollY;
+  window.scrollBy({top: delta, behavior: 'instant'});
+  showMarker(column, y);
+  if (scrollY !== previous) scrollFrame = requestAnimationFrame(dragScroll);
+}
+
+for (const column of columns) {
+  column.addEventListener('dragover', event => {
+    if (filtering || !dragged || busy || !event.dataTransfer) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    showMarker(column, event.clientY);
+    dragPoint = {x: event.clientX, y: event.clientY};
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(dragScroll);
+  });
+  column.addEventListener('drop', event => {
+    if (filtering || !dragged || busy) return;
+    event.preventDefault();
+    const id = dragged.dataset.id;
+    // Commit the insertion position the user actually saw. Browser
+    // dragover and drop can straddle the last auto-scrolled frame.
+    const before = dragAnchor(column, event.clientY);
+    stopDragScroll();
+    clearMarker();
+    move(id, column.dataset.status, before?.dataset.id);
+  });
+}
+
+document.addEventListener('dragover', event => {
+  if (event.target instanceof Element && !event.target.closest('.column')) {
+    stopDragScroll();
+    clearMarker();
+  }
+});
+window.addEventListener('blur', () => {
+  finishTouchDrag();
+  stopDragScroll();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) finishTouchDrag();
+});
+
+async function load(focusId) {
+  const response = await fetch('/api/tasks');
+  if (!response.ok) throw new Error('load');
+  tasks = await response.json();
+  loaded = true;
+  // A slow save must not take focus back from a control the user started
+  // using while the request was pending. Removed card elements can be replaced.
+  const focused = document.activeElement;
+  const restore = focused === document.body || !!focused?.closest('.card');
+  refreshTagOptions();
+  render();
+  filterCards();
+  if (focusId && restore) {
+    const replacement = [...document.querySelectorAll('.card')].find(
+      card => card.dataset.id === focusId && !card.hidden,
+    );
+    (replacement || search).focus();
+  }
+}
+
+async function editCard(id, payload) {
+  if (busy) return 'failed';
+  busy = true;
+  message.textContent = '';
+  try {
+    const response = await fetch('/api/edit/' + encodeURIComponent(id), {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+    });
+    if (response.status === 409 || response.status === 404) {
+      try { await load(); } catch { message.textContent = 'Не удалось обновить доску. Перезагрузите страницу.'; }
+      return 'stale';
+    }
+    if (!response.ok) return 'failed';
+    try {
+      await load();
+      return 'saved';
+    } catch {
+      message.textContent = 'Изменение сохранено, но доска не обновилась. Перезагрузите страницу.';
+      return 'saved-refresh-failed';
+    }
+  } catch {
+    return 'failed';
+  } finally {
+    busy = false;
+  }
+}
+
+async function mutate(path, focusId, onConflict) {
+  if (busy) return false;
+  busy = true;
+  message.textContent = '';
+  try {
+    const response = await fetch(path, {method: 'POST'});
+    if (!response.ok) {
+      if (response.status === 409) {
+        // Obtain current state without retrying a write the user chose against old data.
+        try {
+          await load(focusId);
+          if (onConflict) onConflict();
+          message.textContent = 'Позиция уже изменилась. Доска обновлена. Выберите место заново.';
+        } catch {
+          message.textContent = 'Позиция уже изменилась, но доска не обновилась. Перезагрузите страницу.';
+        }
+      } else {
+        message.textContent = 'Изменение не сохранено. Доска оставлена без изменений.';
+      }
+      return false;
+    }
+    try {
+      await load(focusId);
+    } catch {
+      message.textContent = 'Изменение сохранено, но доска не обновилась. Перезагрузите страницу.';
+    }
+    return true;
+  } catch {
+    message.textContent = 'Нет ответа сервера. Обновите доску перед повторной попыткой.';
+    return false;
+  } finally {
+    busy = false;
+  }
+}
+
+function move(id, status, before, onConflict) {
+  const url = '/api/move/' + encodeURIComponent(id) + '/' + status;
+  return mutate(before ? url + '/' + encodeURIComponent(before) : url, id, onConflict);
+}
+
+addInput.addEventListener('input', () => { addRevision++; });
+addForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const title = addInput.value.trim();
+  if (busy || addButton.disabled || !title) return;
+  const revision = addRevision;
+  addButton.disabled = true;
+  try {
+    if (await mutate('/api/add/' + encodeURIComponent(title)) && revision === addRevision) {
+      addInput.value = '';
+    }
+  } finally {
+    addButton.disabled = false;
+  }
+});
+
+function onFilterChanged() {
+  finishTouchDrag();
+  stopDragScroll();
+  clearMarker();
+  filterCards();
+}
+search.addEventListener('input', onFilterChanged);
+tagFilter.addEventListener('change', onFilterChanged);
+clearFilters.addEventListener('click', () => {
+  search.value = '';
+  tagFilter.value = '';
+  onFilterChanged();
+  search.focus();
+});
+search.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && search.value) {
+    event.preventDefault();
+    search.value = '';
+    onFilterChanged();
+  }
+});
+
+load().then(() => { addButton.disabled = false; }).catch(() => {
+  message.textContent = 'Не удалось загрузить доску. Проверьте файл проекта.';
+});

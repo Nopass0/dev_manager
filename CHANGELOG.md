@@ -5,9 +5,21 @@
 
 ## [Unreleased]
 
+- Kanban: при создании карточки ответ сервера больше не стирает следующий заголовок. / A delayed card save no longer clears the next title in Kanban.
+
+- Kanban: фильтр по метке сочетается с поиском и не меняет порядок. / Combine label and title filters without reordering cards.
+- Kanban: одна кнопка сбрасывает поиск и метку, не трогая черновик. / Clear both filters without touching the next-card draft.
+
+- Kanban: после удаления идентификаторы карточек больше не выдаются повторно. / Do not reuse Kanban card IDs after deletion.
+
+- Kanban: системная, светлая и тёмная темы; выбор хранится в браузере, а не в файле доски. / Kanban supports system, light, and dark themes without changing board data.
 - В логах дочерних процессов отдельно декодируются строки stdout и stderr: некорректные байты UTF-8 помечаются `�`, следующие строки продолжают поступать. / Child logs replace malformed UTF-8 with `�` and continue reading both streams.
 
 - Предпросмотр `dm lua -e` и `--dry-run` сохраняет целые символы UTF-8 на границе строки.
+
+- В Kanban пустые колонки и колонки без результатов поиска показывают разные подсказки.
+
+- В Kanban можно выбрать колонку и точную позицию карточки с клавиатуры; при отказе сохранения порядок не меняется.
 
 - `dm test` возвращает ненулевой код после сводки, если любой запущенный тест не прошёл; пропущенные сервисы больше не засчитываются.
 
