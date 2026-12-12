@@ -19,7 +19,10 @@ There is no write, shell, Lua runner, network transport or deployment.
 
 Run `cargo test --locked -p dm-mcp` and optionally run the official Python
 MCP client smoke: `python scripts/test-mcp-client.py target/debug/dm` with
-`mcp==1.26.0`. Supply the built `dm.exe` on Windows.
+`mcp==1.26.0`. Supply the built `dm.exe` on Windows. Two simultaneous
+stdio sessions verify that an identical relative path and marker ID stay
+separate across projects, including a filename with spaces and Cyrillic.
+The changed file becomes visible only after restarting its session.
 
 ### Optional source excerpts
 

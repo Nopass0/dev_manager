@@ -4,6 +4,7 @@
 Run with mcp==1.26.0 in a test environment. Uses only a disposable project.
 """
 import asyncio
+from contextlib import AsyncExitStack
 import json
 import os
 from pathlib import Path
@@ -114,6 +115,25 @@ async def check(binary: Path) -> None:
                         "query": "needle", "sourceId": invalid_id,
                     })
                     assert rejected.isError
+                assert second.read_text(encoding="utf-8") == "modified after startup"
+        # A restart takes a fresh bounded snapshot without inheriting the
+        # previous process's optional access or silently re-reading in place.
+        async with stdio_client(scoped) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                assert {tool.name for tool in (await session.list_tools()).tools} == {
+                    "project.info", "code.search",
+                }
+                replacement = await session.call_tool("code.search", {
+                    "query": "modified", "sourceId": "src/with space.rs",
+                })
+                assert replacement.structuredContent == {"matches": [
+                    {"path": "src/with space.rs", "line": 1, "column": 1},
+                ], "truncated": False}
+                old_match = await session.call_tool("code.search", {
+                    "query": "needle", "sourceId": "src/with space.rs",
+                })
+                assert old_match.structuredContent == {"matches": [], "truncated": False}
                 assert second.read_text(encoding="utf-8") == "modified after startup"
         opted_in = StdioServerParameters(
             command=str(binary),
@@ -286,8 +306,145 @@ async def check(binary: Path) -> None:
                 outside = await session.call_tool("project.markers", scope)
                 assert outside.structuredContent == {"markers": []}
                 assert "code.read" not in {tool.name for tool in (await session.list_tools()).tools}
-        assert source.read_bytes() == expected
+        # Startup mistakes fail before stdio negotiation; one malformed
+        # marker must not leave a reduced session running.
+        long_source = workspace / "src" / "with space.rs"
+        source_fixture = b"ordinary test line\r\n" * 36
+        long_source.write_bytes(source_fixture)
+        base = [str(binary), *process.args, "--source", "src/with space.rs"]
+        max_read_only_markers = [f"m{i:02d}:src/with space.rs:{i + 1}" for i in reversed(range(16))]
+        for markers in (
+            [*max_read_only_markers, "extra:src/with space.rs:17"],
+            ["area:src/with space.rs:2-34"],   # 33 inclusive lines
+            ["area:src/with space.rs:35-37"],  # past EOF
+            ["area:src/with space.rs:3-2"],    # reversed
+            ["area:src/with space.rs:02-3"],   # noncanonical numeric form
+            ["area:src/with space.rs:4", "area:src/fixture.rs:1"],
+        ):
+            rejected = await asyncio.create_subprocess_exec(
+                *base, *[part for marker in markers for part in ("--marker", marker)],
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE, env={**os.environ, **env},
+            )
+            stdout, stderr = await rejected.communicate(b"")
+            assert rejected.returncode == 1, (markers, rejected.returncode)
+            assert stdout == b""
+            assert b"ID:SOURCE:START-END" in stderr
+        reopened = StdioServerParameters(
+            command=str(binary),
+            args=[*base[1:], "--marker", "area:src/with space.rs:2-33",
+                  "--marker", "point:src/with space.rs:36-36"],
+            env=env,
+        )
+        async with stdio_client(reopened) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                all_markers = await session.call_tool("project.markers", {})
+                assert all_markers.structuredContent == {"markers": [
+                    {"id": "area", "path": "src/with space.rs", "line": 2, "endLine": 33},
+                    {"id": "point", "path": "src/with space.rs", "line": 36},
+                ]}
+                for first, last, prefix, ids in [
+                    (1, 1, "a", []), (2, 2, "a", ["area"]),
+                    (33, 34, "a", ["area"]), (34, 35, "a", []),
+                    (36, 36, "p", ["point"]), (36, 36, "a", []),
+                ]:
+                    response = await session.call_tool("project.markers", {
+                        "sourceRange": {"sourceId": "src/with space.rs", "start": first,
+                                        "end": last, "idPrefix": prefix},
+                    })
+                    assert not response.isError
+                    assert [marker["id"] for marker in response.structuredContent["markers"]] == ids
+                assert "code.read" not in {tool.name for tool in (await session.list_tools()).tools}
+        capped = StdioServerParameters(
+            command=str(binary),
+            args=[*base[1:], *[part for marker in max_read_only_markers for part in ("--marker", marker)]],
+            env=env,
+        )
+        async with stdio_client(capped) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                all_markers = await session.call_tool("project.markers", {})
+                assert all_markers.structuredContent == {"markers": [
+                    {"id": f"m{i:02d}", "path": "src/with space.rs", "line": i + 1}
+                    for i in range(16)
+                ]}
+                assert "code.read" not in {tool.name for tool in (await session.list_tools()).tools}
+        assert source.read_bytes() == expected and long_source.read_bytes() == source_fixture
+        await check_independent_snapshots(binary, Path(temp), env)
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
+
+
+async def check_independent_snapshots(binary: Path, root: Path, env: dict[str, str]) -> None:
+    """Same relative Unicode source and marker ID remain local to each stdio session."""
+    source_id = "src/план работ.rs"
+    first, second = root / "project one", root / "project two"
+    a, b = first / source_id, second / source_id
+    for path in (a, b):
+        path.parent.mkdir(parents=True)
+    a_initial = "ровно alpha\r\nalpha again\r\n".encode("utf-8")
+    a_edited = "new snapshot\n".encode("utf-8")
+    b_initial = "отдельно\r\nпункт beta\r\nbeta\r\n".encode("utf-8")
+    a.write_bytes(a_initial)
+    b.write_bytes(b_initial)
+
+    async def start(stack: AsyncExitStack, project: Path, lines: str) -> ClientSession:
+        params = StdioServerParameters(
+            command=str(binary),
+            args=["mcp", "serve", "--workspace", str(project), "--source", source_id,
+                  "--marker", f"entry:{source_id}:{lines}"],
+            env=env,
+        )
+        read, write = await stack.enter_async_context(stdio_client(params))
+        session = await stack.enter_async_context(ClientSession(read, write))
+        await session.initialize()
+        assert {tool.name for tool in (await session.list_tools()).tools} == {
+            "project.info", "code.search", "project.markers",
+        }
+        return session
+
+    async def data(session: ClientSession, tool: str, args: dict) -> dict:
+        answer = await session.call_tool(tool, args)
+        assert not answer.isError
+        assert answer.structuredContent is not None
+        return answer.structuredContent
+
+    async def marker(session: ClientSession) -> list[dict]:
+        return (await data(session, "project.markers", {"id": "entry"}))["markers"]
+
+    async def find(session: ClientSession, query: str) -> dict:
+        return await data(session, "code.search", {"query": query, "sourceId": source_id})
+
+    async with AsyncExitStack() as stack:
+        one = await start(stack, first, "1-2")
+        two = await start(stack, second, "2-3")
+        assert (await data(one, "project.info", {}))["name"] == first.name
+        assert (await data(two, "project.info", {}))["name"] == second.name
+        before_one, before_two = await marker(one), await marker(two)
+        assert before_one == [{"id": "entry", "path": source_id, "line": 1, "endLine": 2}]
+        assert before_two == [{"id": "entry", "path": source_id, "line": 2, "endLine": 3}]
+        assert (await find(one, "alpha"))["matches"] == [
+            {"path": source_id, "line": 1, "column": 7},
+            {"path": source_id, "line": 2, "column": 1},
+        ]
+        assert (await find(two, "beta"))["matches"] == [
+            {"path": source_id, "line": 2, "column": 7},
+            {"path": source_id, "line": 3, "column": 1},
+        ]
+        assert await find(one, "beta") == {"matches": [], "truncated": False}
+        assert await find(two, "alpha") == {"matches": [], "truncated": False}
+        a.write_bytes(a_edited)
+        assert await marker(one) == before_one and await marker(two) == before_two
+        assert await find(one, "new snapshot") == {"matches": [], "truncated": False}
+        assert a.read_bytes() == a_edited and b.read_bytes() == b_initial
+    async with AsyncExitStack() as stack:
+        fresh = await start(stack, first, "1")
+        assert await marker(fresh) == [{"id": "entry", "path": source_id, "line": 1}]
+        assert (await find(fresh, "new snapshot"))["matches"] == [
+            {"path": source_id, "line": 1, "column": 1}
+        ]
+        assert await find(fresh, "alpha") == {"matches": [], "truncated": False}
+    assert a.read_bytes() == a_edited and b.read_bytes() == b_initial
 
 
 if __name__ == "__main__":
