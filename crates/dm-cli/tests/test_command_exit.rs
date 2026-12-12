@@ -104,7 +104,9 @@ fn success_and_explicit_skip_return_zero_without_fake_pass() {
 fn alias_entry_points_do_not_mask_the_childs_failure() {
     let fixture = Fixture::new();
     let dm = PathBuf::from(env!("CARGO_BIN_EXE_dm"));
-    let dmx = fixture.0.join(format!("dmx{}", std::env::consts::EXE_SUFFIX));
+    let dmx = fixture
+        .0
+        .join(format!("dmx{}", std::env::consts::EXE_SUFFIX));
     fs::copy(&dm, &dmx).expect("prepare disposable dmx shortcut");
 
     for (exe, prefix) in [(&dm, &["alias"][..]), (&dm, &["x"][..]), (&dmx, &[][..])] {
