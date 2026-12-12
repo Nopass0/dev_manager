@@ -84,6 +84,8 @@ artifact, not compatibility with every glibc version or a published release.
 
 Before uploading the Windows release artifact in CI, an isolated Lua smoke test runs the executable copied from the just-built ZIP: two distinct arguments, a working directory containing spaces, environment, exact UTF-8 bytes, including Cyrillic, in stdout and stderr, failure, dry-run and an external timeout. This exercises a quoted argument with spaces through the Windows script runner. This does not run the updater or install anything.
 
+Windows CI runs this smoke test with `python -O`; optimized Python still runs every probe and enforces each check.
+
 
 GNU/Linux CI normalizes archive timestamps and ownership and omits the gzip
 filename and timestamp. With the same binary bytes and the same GNU

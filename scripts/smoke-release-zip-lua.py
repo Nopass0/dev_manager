@@ -130,35 +130,45 @@ log.info("PACKAGED_LUA_NEGATIVE_PASS")
         return subprocess.run([binary, "lua", *args], cwd=workspace, env={**env, **overrides},
                               capture_output=True, timeout=timeout, check=False)
 
+    def require(ok: bool, phase: str, result: subprocess.CompletedProcess | None = None) -> None:
+        # Python -O must not discard any checks or skip running a command.
+        if not ok:
+            if result is None:
+                raise RuntimeError(phase)
+            raise RuntimeError(
+                f"{phase}: exit={result.returncode}; "
+                f"stdout={result.stdout[:256]!r}; stderr={result.stderr[:256]!r}"
+            )
+
     ok = run("verify.lua")
-    assert ok.returncode == 0 and b"PACKAGED_LUA_EXACT_PASS" in ok.stdout, (ok.returncode, ok.stdout, ok.stderr)
+    require(ok.returncode == 0 and b"PACKAGED_LUA_EXACT_PASS" in ok.stdout, "exact CLI output", ok)
     bulk = run("bulk.lua")
-    assert bulk.returncode == 0 and b"PACKAGED_LUA_PIPE_CAPTURE_PASS" in bulk.stdout, bulk
+    require(bulk.returncode == 0 and b"PACKAGED_LUA_PIPE_CAPTURE_PASS" in bulk.stdout, "bulk pipes", bulk)
     # Verify the very same probe returns its input outside dm.
     caller_input = b"caller input sentinel"
     direct = subprocess.run([python, "stdin-probe.py"], cwd=workspace, env=env, input=caller_input,
                             capture_output=True, timeout=15, check=False)
-    assert (direct.returncode, direct.stdout, direct.stderr) == (0, caller_input, b""), direct
+    require((direct.returncode, direct.stdout, direct.stderr) == (0, caller_input, b""), "direct stdin", direct)
     eof = subprocess.run([binary, "lua", "stdin.lua"], cwd=workspace, env=env, input=caller_input,
                          capture_output=True, timeout=15, check=False)
-    assert eof.returncode == 0 and b"PACKAGED_LUA_STDIN_EOF_PASS" in eof.stdout, eof
+    require(eof.returncode == 0 and b"PACKAGED_LUA_STDIN_EOF_PASS" in eof.stdout, "child stdin EOF", eof)
     # Force the inline preview's byte boundary into the first Cyrillic character.
     prefix = 'fs.write("inline-proof", "'
     value = "x" * (79 - len(prefix.encode("ascii"))) + "ёж🙂"
     inline = run("-e", prefix + value + '")')
-    assert inline.returncode == 0, inline
-    assert (workspace / "inline-proof").read_bytes() == value.encode("utf-8")
+    require(inline.returncode == 0, "inline UTF-8 script", inline)
+    require((workspace / "inline-proof").read_bytes() == value.encode("utf-8"), "inline UTF-8 output bytes")
     filename = "пример скрипта.lua"
     (workspace / filename).write_text('fs.write("named-proof", "файл с пробелом")\n', encoding="utf-8")
     named = run(filename)
-    assert named.returncode == 0, named
-    assert (workspace / "named-proof").read_bytes() == "файл с пробелом".encode("utf-8")
+    require(named.returncode == 0, "UTF-8 script filename", named)
+    require((workspace / "named-proof").read_bytes() == "файл с пробелом".encode("utf-8"), "named UTF-8 output bytes")
     for script, marker in [
         ("env-update.lua", b"PACKAGED_LUA_ENV_UPDATE_PASS"),
         ("env-original.lua", b"PACKAGED_LUA_ENV_ISOLATION_PASS"),
     ]:
         checked = run(script, DOT_DM_SCOPE="original fixture")
-        assert checked.returncode == 0 and marker in checked.stdout, checked
+        require(checked.returncode == 0 and marker in checked.stdout, script, checked)
     other = workspace / "other"
     other.mkdir()
     for expected, overrides in [
@@ -167,14 +177,17 @@ log.info("PACKAGED_LUA_NEGATIVE_PASS")
         ("93", {"DOT_DM_CWD": str(other)}),
     ]:
         rejected = run("negative.lua", DOT_DM_EXPECT=expected, **overrides)
-        assert rejected.returncode == 0 and b"PACKAGED_LUA_NEGATIVE_PASS" in rejected.stdout, rejected
+        require(rejected.returncode == 0 and b"PACKAGED_LUA_NEGATIVE_PASS" in rejected.stdout,
+                f"expected child exit {expected}", rejected)
     runtime = run("bad.lua")
-    assert runtime.returncode != 0 and b"RELEASE_LUA_RUNTIME_MARKER" in runtime.stderr
+    require(runtime.returncode != 0 and b"RELEASE_LUA_RUNTIME_MARKER" in runtime.stderr,
+            "runtime error", runtime)
     for candidate in ("syntax.lua", "does-not-exist.lua"):
         failure = run(candidate)
-        assert failure.returncode != 0 and failure.stderr
-    assert run("dry.lua", "--dry-run").returncode == 0
-    assert not (workspace / "dry-wrote").exists()
+        require(failure.returncode != 0 and bool(failure.stderr), candidate, failure)
+    dry_run = run("dry.lua", "--dry-run")
+    require(dry_run.returncode == 0, "dry-run", dry_run)
+    require(not (workspace / "dry-wrote").exists(), "dry-run wrote a file")
     try:
         run("slow.lua", timeout=2)
     except subprocess.TimeoutExpired:
