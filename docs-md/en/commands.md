@@ -42,6 +42,13 @@ Equivalent to `git add -A && git commit -m "msg"` per repository. See
 ## `dm push`
 Pushes every repository to its `origin`. Each to its own remote.
 
+## `dm git stash|branch|rebase`
+
+Runs the requested Git operation in each configured repository. Inspect
+the individual results: a failure does not stop the remaining repositories
+and does not roll back operations that already succeeded. After the summary,
+Dev Manager exits nonzero if any repository failed.
+
 ## `dm test [svc]`
 Runs tests. Uses `tests.cmd` from the config; if unset — the per-language
 default (`cargo test`, `npm test`, `go test ./...`, `bun test`, `pytest`).
