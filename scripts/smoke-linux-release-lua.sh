@@ -45,6 +45,16 @@ log.info("LUA_PIPE_CAPTURE_PASS")
 EOF
 timeout 15 "$bin" lua bulk.lua >out 2>err
 grep -q LUA_PIPE_CAPTURE_PASS out
+# A caller's input must not be consumed by the child launched by exec.
+printf '%s' 'caller input sentinel' > caller-input
+test "$(cat <caller-input)" = 'caller input sentinel'
+cat > stdin.lua <<'EOF'
+local child = dm_os.exec("cat")
+assert(child.code == 0 and child.stdout == "" and child.stderr == "")
+log.info("LUA_STDIN_EOF_PASS")
+EOF
+timeout 15 "$bin" lua stdin.lua <caller-input >out 2>err
+grep -q LUA_STDIN_EOF_PASS out
 # The 80-byte preview ends inside a multibyte character; execution must
 # still see the whole inline script and write its exact UTF-8 payload.
 inline="$(printf '%s' 'fs.write("inline-proof", "'; printf 'x%.0s' {1..53}; printf '%s' 'ёж🙂")')"

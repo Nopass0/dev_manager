@@ -87,6 +87,14 @@ assert(child.stderr == string.rep("e", 70003) .. ":stderr: проверка\\n")
 log.info("PACKAGED_LUA_PIPE_CAPTURE_PASS")
 ''', encoding="utf-8")
     env_command = f'{python.name} env-probe.py'
+    (workspace / "stdin-probe.py").write_text(
+        "import sys\nsys.stdout.buffer.write(sys.stdin.buffer.read())\n",
+        encoding="utf-8",
+    )
+    (workspace / "stdin.lua").write_text(f'''local child = dm_os.exec("{python.name} stdin-probe.py")
+assert(child.code == 0 and child.stdout == "" and child.stderr == "")
+log.info("PACKAGED_LUA_STDIN_EOF_PASS")
+''', encoding="utf-8")
     (workspace / "env-probe.py").write_text(
         "import os, sys\nsys.stdout.write(os.environ['DOT_DM_SCOPE'])\n", encoding="utf-8"
     )
@@ -126,6 +134,14 @@ log.info("PACKAGED_LUA_NEGATIVE_PASS")
     assert ok.returncode == 0 and b"PACKAGED_LUA_EXACT_PASS" in ok.stdout, (ok.returncode, ok.stdout, ok.stderr)
     bulk = run("bulk.lua")
     assert bulk.returncode == 0 and b"PACKAGED_LUA_PIPE_CAPTURE_PASS" in bulk.stdout, bulk
+    # Verify the very same probe returns its input outside dm.
+    caller_input = b"caller input sentinel"
+    direct = subprocess.run([python, "stdin-probe.py"], cwd=workspace, env=env, input=caller_input,
+                            capture_output=True, timeout=15, check=False)
+    assert (direct.returncode, direct.stdout, direct.stderr) == (0, caller_input, b""), direct
+    eof = subprocess.run([binary, "lua", "stdin.lua"], cwd=workspace, env=env, input=caller_input,
+                         capture_output=True, timeout=15, check=False)
+    assert eof.returncode == 0 and b"PACKAGED_LUA_STDIN_EOF_PASS" in eof.stdout, eof
     # Force the inline preview's byte boundary into the first Cyrillic character.
     prefix = 'fs.write("inline-proof", "'
     value = "x" * (79 - len(prefix.encode("ascii"))) + "ёж🙂"

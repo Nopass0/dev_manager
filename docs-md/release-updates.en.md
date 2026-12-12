@@ -100,6 +100,10 @@ The two archive checks also capture more than 64 KiB per child stream
 and check both exact byte sequences and exit code 19. An external timeout
 bounds the test if the fixture stalls.
 
+The smoke tests also pass input to `dm lua` and confirm that a command started
+by `dm_os.exec` instead receives EOF. The same probe reads the supplied bytes
+when run directly.
+
 Both packaged Lua checks include independent negative controls for wrong
 arguments, environment and current directory. Each must return its own
 nonzero child code without the success markers. The check does not install
