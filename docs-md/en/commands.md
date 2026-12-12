@@ -89,6 +89,8 @@ If another tab changes the selected card position, a conflict reloads the board 
 
 ![Kanban move conflict after refreshing the current positions](../../assets/kanban-two-tabs-conflict.webp)
 
+The add-form browser regression starts its own `dm board` child from a temporary directory, uses an isolated loopback port, and removes the fixture afterward. It never accepts an existing board URL. With Playwright and Chromium installed in your test environment, run `node scripts/test-kanban-queued-draft.cjs` from the repository root with `DM_BINARY` set to the tested executable. `DM_CHROMIUM_PATH` is optional. The test checks that a rejected save keeps the draft and never auto-retries.
+
 ## `dm logs [svc]`
 
 `OUT` is child stdout, `STDERR` is the child diagnostic stream, and `ERR` is a Dev Manager error. A stderr line alone does not imply a failed process; check its exit status.
