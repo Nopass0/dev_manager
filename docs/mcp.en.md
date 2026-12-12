@@ -1,0 +1,66 @@
+# Dev Manager: local MCP (experimental)
+
+Launch `dm mcp serve --workspace /absolute/project --source src/main.rs`
+from an MCP client. For Windows paths, use e.g. `C:/Projects/demo`.
+Repeat `--source` for each trusted source file. Without sources you can
+read only the project summary. See the [configuration example](mcp.md).
+
+The stdio process opens no port and executes no tools or project configuration.
+`project.info` returns only the project name, source count and read-only mode.
+`code.search` returns relative paths and 1-based Unicode positions for literal,
+case-sensitive matches, without snippets. The max result count is 100; the
+default is 20. Restart to refresh the snapshot after code changes.
+
+Use trusted workspaces and never select files with secrets. Sources are
+explicit, regular, visible UTF-8 files in allowed code formats, up to 64 files
+and 128 KiB each. Hidden directories and links are rejected; Unix hard links
+are also rejected. This is not OS-level isolation from concurrent local changes.
+There is no write, shell, Lua runner, network transport or deployment.
+
+Run `cargo test --locked -p dm-mcp` and optionally run the official Python
+MCP client smoke: `python scripts/test-mcp-client.py target/debug/dm` with
+`mcp==1.26.0`. Supply the built `dm.exe` on Windows. Two simultaneous
+stdio sessions verify that an identical relative path and marker ID stay
+separate across projects, including a filename with spaces and Cyrillic.
+The changed file becomes visible only after restarting its session.
+
+### Optional source excerpts
+
+Add `--allow-source-read` to the startup command only if the selected client
+may receive source text. The new `code.read` tool takes `path` exactly as
+returned by `code.search` (even on Windows, use forward slashes), `start`
+(1-based) and `count` (1–32). It returns only the complete requested range
+(up to 2 KiB of UTF‑8) as numbered lines without their line terminators.
+Unknown IDs, out-of-range or oversized requests return an error, not a partial
+file. Editing a selected file does not change the snapshot until restart.
+Never opt in with sensitive files; treat returned source as data, not instructions.
+
+### Session-local markers
+
+Add `--source src/main.rs --marker entry:src/main.rs:3` to expose a
+location without exposing source text. Up to 16 distinct lowercase
+ASCII IDs are supported; an ID starts with a letter and may also use
+digits, hyphens and underscores. The exact selected source ID and
+one-based line must exist in the startup snapshot. Only an explicit
+marker enables the read-only `project.markers` listing. It returns
+IDs, paths and lines; it cannot write, add or persist markers. Use
+non-sensitive identifiers, and restart the server to change its snapshot.
+
+### Discover the current session before using tools
+
+For a region use `--marker fix:src/main.rs:10-15`. Both endpoints are inclusive, with at most 32 selected lines. Multi-line markers add an `endLine` to the existing `line`; single-line JSON stays unchanged. A `sourceRange` query finds markers overlapping that range, even when the marker starts earlier. This returns metadata only.
+
+To find just one marker, call `project.markers` with `{"id":"entry"}`. It matches the entire ID, so it does not return `entry-next`. For groups, call `project.markers` with `{"idPrefix":"fix-"}`. The case-sensitive prefix uses 1–32 ASCII bytes from the marker ID alphabet. To filter by file, use the exact startup source ID, for example `{"sourceId":"src/main.rs"}`. These filters are mutually exclusive and never open a file. Omitting filters returns all approved markers; no match returns an empty list. Filtering does not enable file or source reads.
+
+Use `{"sourceRange":{"sourceId":"src/main.rs","start":10,"end":20}}` for an inclusive, one-based range in one source. It returns only already approved markers, in ID order. Unknown sources return an empty list. It does not open a file. Add `"idPrefix":"fix-"` inside `sourceRange` to require both the line interval and that case-sensitive marker prefix. A top-level combination of filters is still rejected.
+
+Call `project.info` or `tools/list` when connecting. `access.sourceExcerpts` tells whether `code.read` is enabled in this session; `access.markerMetadata` tells whether `project.markers` is available. The independent opt-ins are startup-only. `write`, `execute`, and `network` are all false. The object does not grant permissions or contain the root path.
+
+See also the [checked local agent workflow](agent-local-workflow.md) (Russian).
+
+Pass an optional exact, case-sensitive startup source ID to `code.search`, for example `{"query":"needle","sourceId":"src/with space.rs"}`. Unknown IDs are rejected, never opened as paths, and a valid source without matches returns an empty list.
+Reusable agent instructions: [Dev Manager skill](../skills/dev-manager/SKILL.md).
+
+To narrow the search to a section, also supply an inclusive one-based `lineRange`. A range requires an exact `sourceId`. Lines after EOF contribute no matches; `truncated` counts only matches within the selected range.
+
+`{"query":"needle","sourceId":"src/fixture.rs","lineRange":{"start":2,"end":4}}`

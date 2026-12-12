@@ -183,6 +183,10 @@ subsystems, 52 unit tests (`cargo test --workspace`).
 
 ---
 
+### Local development MCP
+
+[Documentation](docs/mcp.en.md): search explicitly selected sources by file or line range, opt in to excerpts separately, or narrow startup markers by file, line range and prefix. No write, execution or network server.
+
 ## License
 
 [MIT](./LICENSE)
