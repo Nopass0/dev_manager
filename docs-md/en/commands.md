@@ -61,7 +61,7 @@ Use “Move…” to select a destination and exact insertion point with the key
 
 ![Kanban dialog showing the destination and insertion point](../../assets/kanban-move-dialog.webp)
 
-Cards with existing descriptions, labels or nonzero priorities show a collapsed Details section. Open it with the keyboard, mouse or touch. Opening it does not edit the card, write the project file or change the order. Name search remains title-only. The separate **Label** list uses existing card labels (case-insensitive and Unicode-normalized) and can be combined with title search. Reset both to move or delete cards; selecting a label never writes to the board.
+Cards with existing descriptions, labels or nonzero priorities show a collapsed Details section. Open it with the keyboard, mouse or touch. Opening it does not edit the card, write the project file or change the order. Name search remains title-only. The separate **Label** list uses existing card labels (case-insensitive and Unicode-normalized) and can be combined with title search. The Priority list selects a numeric value or unprioritized cards and can be combined with title and label. Clear all active filters to move or delete cards; filters never write to the board.
 
 **Edit** remains available on filtered cards. It saves only the title (up to 512 UTF-8 bytes) and description (up to 4096 bytes), preserving the ID, position, labels and priority. If another tab changed the text, the form keeps your draft and blocks overwriting the newer text. Copy what you need and reopen the card.
 
@@ -72,6 +72,7 @@ Cards with existing descriptions, labels or nonzero priorities show a collapsed 
 [Chromium capture at 390 px: Clear filters is available on mobile](../../assets/kanban-clear-filters-mobile.webp).
 
 [Actual 390 px Chromium capture with an active label filter](../../assets/kanban-tag-filter-mobile.webp). If another tab removes the selected label, the filter stays active until you clear it or select another label.
+[Chromium capture at 390 px: label and priority applied together](../../assets/kanban-priority-filter-mobile.webp).
 
 [Actual 390 px Chromium capture: a deleted last label remains selected](../../assets/kanban-missing-tag-mobile.webp). With Playwright and Chromium installed, run `DM_BINARY=./target/debug/dm node scripts/test-kanban-missing-tag.cjs` (set `DM_BINARY` to the built executable on Windows). It starts its own temporary board and two browser tabs.
 

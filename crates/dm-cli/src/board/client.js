@@ -5,6 +5,7 @@ const message = document.getElementById('message');
 const search = document.getElementById('board-search');
 const searchStatus = document.getElementById('board-search-status');
 const tagFilter = document.getElementById('board-tag');
+const priorityFilter = document.getElementById('board-priority');
 const clearFilters = document.getElementById('board-clear-filters');
 const cardRows = new Map();
 const addForm = document.getElementById('board-add');
@@ -75,19 +76,37 @@ function refreshTagOptions() {
   tagFilter.disabled = labels.size === 0 && !chosen;
 }
 
+function refreshPriorityOptions() {
+  const chosen = priorityFilter.value;
+  const values = new Set(tasks.map(task => task.priority ?? 0));
+  const options = document.createDocumentFragment();
+  options.append(new Option('Все приоритеты', ''));
+  for (const priority of [...values].sort((a, b) => a - b)) {
+    options.append(new Option(priority === 0 ? 'Без приоритета' : String(priority), String(priority)));
+  }
+  if (chosen !== '' && !values.has(Number(chosen))) {
+    options.append(new Option(`Приоритет больше не используется: ${chosen}`, chosen));
+  }
+  priorityFilter.replaceChildren(options);
+  priorityFilter.value = chosen;
+  priorityFilter.disabled = values.size === 0 && chosen === '';
+}
+
 // Filtering only hides live rows: persisted data and DOM order stay unchanged.
 function filterCards() {
   const query = filterKey(search.value);
   const tag = tagFilter.value;
-  filtering = query.length !== 0 || tag.length !== 0;
-  const clearDisabled = !loaded || (!search.value && !tag);
+  const priority = priorityFilter.value;
+  filtering = query.length !== 0 || tag.length !== 0 || priority !== '';
+  const clearDisabled = !loaded || (!search.value && !tag && priority === '');
   if (clearFilters.disabled !== clearDisabled) clearFilters.disabled = clearDisabled;
   let totalShown = 0;
   for (const column of columns) {
     const cards = cardRows.get(column) || [];
     let shown = 0;
-    for (const {card, title, tags, restrictedActions} of cards) {
-      const visible = title.includes(query) && (tag === '' || tags.has(tag));
+    for (const {card, title, tags, priority: rowPriority, restrictedActions} of cards) {
+      const visible = title.includes(query) && (tag === '' || tags.has(tag))
+        && (priority === '' || rowPriority === Number(priority));
       if (card.hidden === visible) card.hidden = !visible;
       if (card.draggable === filtering) card.draggable = !filtering;
       for (const button of restrictedActions) {
@@ -163,6 +182,7 @@ function render() {
       rows.push({
         card,
         title: filterKey(task.title),
+        priority: task.priority ?? 0,
         tags: new Set((task.tags || []).map(filterKey)),
         restrictedActions: [...actions.children].filter(action => action !== edit),
       });
@@ -345,6 +365,7 @@ async function load(focusId) {
   const focused = document.activeElement;
   const restore = focused === document.body || !!focused?.closest('.card');
   refreshTagOptions();
+  refreshPriorityOptions();
   render();
   filterCards();
   if (focusId && restore) {
@@ -446,9 +467,11 @@ function onFilterChanged() {
 }
 search.addEventListener('input', onFilterChanged);
 tagFilter.addEventListener('change', onFilterChanged);
+priorityFilter.addEventListener('change', onFilterChanged);
 clearFilters.addEventListener('click', () => {
   search.value = '';
   tagFilter.value = '';
+  priorityFilter.value = '';
   onFilterChanged();
   search.focus();
 });
