@@ -27,6 +27,24 @@ EOF
 export DOT_DM_CWD="$tmp" DOT_DM_CHECK='ephemeral value'
 "$bin" lua verify.lua > out 2>err
 grep -q LUA_EXACT_PASS out
+cat > bulk-probe.sh <<'EOF'
+#!/bin/sh
+# Each stream exceeds a conventional pipe buffer before the child exits.
+LC_ALL=C awk 'BEGIN { for (i = 0; i < 70001; i++) printf "o" }'
+printf ':stdout: ёж\n'
+LC_ALL=C awk 'BEGIN { for (i = 0; i < 70003; i++) printf "e" }' >&2
+printf ':stderr: проверка\n' >&2
+exit 19
+EOF
+cat > bulk.lua <<'EOF'
+local child = dm_os.exec("sh ./bulk-probe.sh")
+assert(child.code == 19)
+assert(child.stdout == string.rep("o", 70001) .. ":stdout: ёж\n")
+assert(child.stderr == string.rep("e", 70003) .. ":stderr: проверка\n")
+log.info("LUA_PIPE_CAPTURE_PASS")
+EOF
+timeout 15 "$bin" lua bulk.lua >out 2>err
+grep -q LUA_PIPE_CAPTURE_PASS out
 # The 80-byte preview ends inside a multibyte character; execution must
 # still see the whole inline script and write its exact UTF-8 payload.
 inline="$(printf '%s' 'fs.write("inline-proof", "'; printf 'x%.0s' {1..53}; printf '%s' 'ёж🙂")')"

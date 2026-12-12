@@ -73,6 +73,19 @@ assert({"cwd:lower() == expected:lower()" if win else "cwd == expected"})
 log.info("PACKAGED_LUA_EXACT_PASS")
 '''
     (workspace / "verify.lua").write_text(payload, encoding="utf-8")
+    (workspace / "bulk-probe.py").write_text(
+        "import sys\n"
+        "sys.stdout.buffer.write(b'o' * 70001 + ':stdout: ёж\\n'.encode('utf-8'))\n"
+        "sys.stdout.buffer.flush()\n"
+        "sys.stderr.buffer.write(b'e' * 70003 + ':stderr: проверка\\n'.encode('utf-8'))\n"
+        "raise SystemExit(19)\n", encoding="utf-8",
+    )
+    (workspace / "bulk.lua").write_text(f'''local child = dm_os.exec("{python.name} bulk-probe.py")
+assert(child.code == 19)
+assert(child.stdout == string.rep("o", 70001) .. ":stdout: ёж\\n")
+assert(child.stderr == string.rep("e", 70003) .. ":stderr: проверка\\n")
+log.info("PACKAGED_LUA_PIPE_CAPTURE_PASS")
+''', encoding="utf-8")
     env_command = f'{python.name} env-probe.py'
     (workspace / "env-probe.py").write_text(
         "import os, sys\nsys.stdout.write(os.environ['DOT_DM_SCOPE'])\n", encoding="utf-8"
@@ -111,6 +124,8 @@ log.info("PACKAGED_LUA_NEGATIVE_PASS")
 
     ok = run("verify.lua")
     assert ok.returncode == 0 and b"PACKAGED_LUA_EXACT_PASS" in ok.stdout, (ok.returncode, ok.stdout, ok.stderr)
+    bulk = run("bulk.lua")
+    assert bulk.returncode == 0 and b"PACKAGED_LUA_PIPE_CAPTURE_PASS" in bulk.stdout, bulk
     # Force the inline preview's byte boundary into the first Cyrillic character.
     prefix = 'fs.write("inline-proof", "'
     value = "x" * (79 - len(prefix.encode("ascii"))) + "ёж🙂"

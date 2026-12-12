@@ -96,6 +96,10 @@ different source timestamps and modes, checks failure without output
 replacement, and runs Lua from the freshly unpacked artifact. It does not
 publish a release or perform an update.
 
+The two archive checks also capture more than 64 KiB per child stream
+and check both exact byte sequences and exit code 19. An external timeout
+bounds the test if the fixture stalls.
+
 Both packaged Lua checks include independent negative controls for wrong
 arguments, environment and current directory. Each must return its own
 nonzero child code without the success markers. The check does not install
