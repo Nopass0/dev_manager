@@ -35,6 +35,9 @@ services:
     language: other
     tests:
       cmd: 'echo MUST_NOT_RUN'
+aliases:
+  alias-pass: 'echo ALIAS_PASSED'
+  alias-fail: 'exit 19'
 "#,
         )
         .expect("write project fixture");
@@ -95,4 +98,43 @@ fn success_and_explicit_skip_return_zero_without_fake_pass() {
     let stdout = String::from_utf8_lossy(&skipped.stdout);
     assert!(stdout.contains("команда тестов не настроена"));
     assert!(!stdout.contains("все тесты прошли"));
+}
+
+#[test]
+fn alias_entry_points_do_not_mask_the_childs_failure() {
+    let fixture = Fixture::new();
+    let dm = PathBuf::from(env!("CARGO_BIN_EXE_dm"));
+    let dmx = fixture.0.join(format!("dmx{}", std::env::consts::EXE_SUFFIX));
+    fs::copy(&dm, &dmx).expect("prepare disposable dmx shortcut");
+
+    for (exe, prefix) in [(&dm, &["alias"][..]), (&dm, &["x"][..]), (&dmx, &[][..])] {
+        let invoke = |name: &str| {
+            Command::new(exe)
+                .args(prefix)
+                .arg(name)
+                .current_dir(&fixture.0)
+                .env("NO_COLOR", "1")
+                .output()
+                .expect("run actual alias entry point")
+        };
+
+        let passed = invoke("alias-pass");
+        assert_eq!(passed.status.code(), Some(0));
+        assert!(
+            String::from_utf8_lossy(&passed.stdout)
+                .lines()
+                .any(|line| line.trim() == "ALIAS_PASSED")
+        );
+
+        let failed = invoke("alias-fail");
+        assert_eq!(failed.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&failed.stderr).contains("кодом 19"));
+        assert!(!String::from_utf8_lossy(&failed.stdout).contains("выполнен"));
+
+        let missing = invoke("alias-unknown");
+        assert_eq!(missing.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&missing.stderr).contains("алиас 'alias-unknown' не найден")
+        );
+    }
 }

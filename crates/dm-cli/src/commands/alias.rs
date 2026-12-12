@@ -12,9 +12,9 @@
 //! Запуск: `dm alias dbq` → выполнит `dm db shell --conn=api` в корне проекта.
 
 use crate::commands::load_project_config;
-use crate::output::{print_system, println_styled, success_style, warn_style};
+use crate::output::{print_system, println_styled, success_style};
 use crate::shell;
-use dm_core::DmResult;
+use dm_core::{DmError, DmResult};
 
 /// Точка входа команды.
 pub async fn run(name: &str, args: &[String]) -> DmResult<()> {
@@ -36,9 +36,18 @@ pub async fn run(name: &str, args: &[String]) -> DmResult<()> {
     };
     print_system(&format!("alias {name} → {full}"));
     match shell::run(&full, &root) {
-        Ok(0) => println_styled(&format!("✓ {name} выполнен"), success_style()),
-        Ok(code) => println_styled(&format!("! {name}: код {code}"), warn_style()),
-        Err(e) => println_styled(&format!("✗ {name}: {e}"), crate::output::error_style()),
+        Ok(0) => {
+            println_styled(&format!("✓ {name} выполнен"), success_style());
+            Ok(())
+        }
+        Ok(-1) => Err(DmError::Process(format!(
+            "алиас '{name}' завершился без кода выхода"
+        ))),
+        Ok(code) => Err(DmError::Process(format!(
+            "алиас '{name}' завершился с кодом {code}"
+        ))),
+        Err(error) => Err(DmError::Process(format!(
+            "не удалось запустить алиас '{name}': {error}"
+        ))),
     }
-    Ok(())
 }
