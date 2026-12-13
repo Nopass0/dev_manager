@@ -39,13 +39,15 @@ Light and dark themes in Chromium at 390 px:
 
 ### Card order
 
-On desktop, drag a card before another card or to the end of a column. The insertion marker previews the target. Use the arrow buttons or destination buttons without dragging. The board shows the new order only after a successful save and keeps the old list on failure. If you start typing in the board search while a move saves, the refresh preserves the input focus. On a touchscreen, drag by the ⠿ handle: swiping on the card body scrolls the page. Cancelling a gesture does not change the board. Editing from multiple server processes is not supported yet.
+On desktop, drag a card before another card or to the end of a column. The insertion marker previews the target. Press Esc before releasing the mouse to cancel the drag without writing to the board; the next drag works normally. Use the arrow buttons or destination buttons without dragging. The board shows the new order only after a successful save and keeps the old list on failure. If you start typing in the board search while a move saves, the refresh preserves the input focus. On a touchscreen, drag by the ⠿ handle: swiping on the card body scrolls the page. Cancelling a gesture does not change the board. Editing from multiple server processes is not supported yet.
 
 Run `DM_BINARY=./target/debug/dm node scripts/test-kanban-slow-move.cjs` to verify search focus and text through one saved move and a delayed refresh. In PowerShell, set `$env:DM_BINARY` to `dm.exe` first. The test starts a disposable board.
 
 `DM_BINARY=./target/debug/dm node scripts/test-kanban-late-focus.cjs` checks that a delayed move keeps focus on the same action on a different card. Its disposable board also verifies that the successful move is not replayed.
 
 `DM_BINARY=./target/debug/dm node scripts/test-kanban-edit-focus.cjs` checks Tab and Enter on Edit on the same moving card. Opening and cancelling Edit must not replay the saved move.
+
+`DM_BINARY=./target/debug/dm node scripts/test-kanban-escape-drag.cjs` starts its own disposable board and confirms that pressing Esc during a mouse drag sends no write.
 
 ![Actual Chromium: moving one card keeps focus on Edit on the other](../../assets/kanban-late-card-focus.webp)
 
