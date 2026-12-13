@@ -19,6 +19,8 @@ let tasks = [];
 let dragged = null;
 let marker = null;
 let busy = false;
+let unknownWrite = false;
+const unknownWriteMessage = 'Нет ответа сервера. Обновите доску перед повторной попыткой.';
 let dragPoint = null;
 let scrollFrame = 0;
 let touchDrag = null;
@@ -372,6 +374,7 @@ async function load(focusId) {
   render();
   filterCards();
   refreshButton.hidden = true;
+  unknownWrite = false;
   if (focused === refreshButton) {
     search.focus();
   } else if (cardId && cardId !== focusId) {
@@ -392,6 +395,12 @@ async function load(focusId) {
   }
 }
 
+function offerUnknownWriteRefresh() {
+  unknownWrite = true;
+  message.textContent = unknownWriteMessage;
+  refreshButton.hidden = false;
+}
+
 function offerSavedRefresh() {
   message.textContent = 'Изменение сохранено, но доска не обновилась.';
   refreshButton.hidden = false;
@@ -406,7 +415,8 @@ refreshButton.addEventListener('click', async () => {
     await load();
     message.textContent = 'Доска обновлена.';
   } catch {
-    offerSavedRefresh();
+    if (unknownWrite) offerUnknownWriteRefresh();
+    else offerSavedRefresh();
   } finally {
     refreshButton.removeAttribute('aria-busy');
     busy = false;
@@ -414,7 +424,7 @@ refreshButton.addEventListener('click', async () => {
 });
 
 async function editCard(id, payload) {
-  if (busy) return 'failed';
+  if (busy || unknownWrite) return 'failed';
   busy = true;
   message.textContent = '';
   try {
@@ -441,7 +451,7 @@ async function editCard(id, payload) {
 }
 
 async function mutate(path, focusId, onConflict) {
-  if (busy) return false;
+  if (busy || unknownWrite) return false;
   busy = true;
   message.textContent = '';
   try {
@@ -468,7 +478,7 @@ async function mutate(path, focusId, onConflict) {
     }
     return true;
   } catch {
-    message.textContent = 'Нет ответа сервера. Обновите доску перед повторной попыткой.';
+    offerUnknownWriteRefresh();
     return false;
   } finally {
     busy = false;
