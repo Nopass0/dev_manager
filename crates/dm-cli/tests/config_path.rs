@@ -39,10 +39,15 @@ fn assert_exact_path(output: Output, expected: &Path) {
     assert!(output.status.success(), "{output:?}");
     assert!(output.stderr.is_empty(), "{output:?}");
     let out = std::str::from_utf8(&output.stdout).unwrap();
-    let expected = dm_core::paths::simplify(&expected.canonicalize().unwrap());
+    let mut lines = out.lines();
+    let found = Path::new(lines.next().expect("one path on stdout"));
+    assert!(lines.next().is_none(), "{out:?}");
+    assert!(found.is_absolute(), "{found:?}");
+    // The Windows working directory may include a short (8.3) component
+    // without changing the file it names. Compare canonical forms of both.
     assert_eq!(
-        out.lines().collect::<Vec<_>>(),
-        [expected.to_str().unwrap()]
+        found.canonicalize().unwrap(),
+        expected.canonicalize().unwrap()
     );
 }
 
