@@ -96,12 +96,30 @@ fn canonical_record_reaches_elf_validation() {
 #[test]
 #[ignore = "requires exact CI archive and independently known member digest"]
 fn reads_trusted_linux_ci_archive_without_launching() {
-    struct Fragmented<'a>(&'a mut std::fs::File);
+    use crate::archive_check::ArchiveError;
+
+    struct Fragmented<'a> {
+        file: &'a mut std::fs::File,
+        remaining: usize,
+        eof_failure: Option<io::ErrorKind>,
+    }
 
     impl Read for Fragmented<'_> {
         fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            if self.remaining == 0 {
+                assert_eq!(
+                    buffer.len(),
+                    1,
+                    "the final check must read at most one byte"
+                );
+                if let Some(kind) = self.eof_failure.take() {
+                    return Err(kind.into());
+                }
+            }
             let chunk = buffer.len().min(4001);
-            self.0.read(&mut buffer[..chunk])
+            let got = self.file.read(&mut buffer[..chunk])?;
+            self.remaining -= got;
+            Ok(got)
         }
     }
 
@@ -114,9 +132,26 @@ fn reads_trusted_linux_ci_archive_without_launching() {
         .unwrap();
     assert!(raw.len() <= 128 * 1024 * 1024);
     let description = signed_description(Target::LinuxGnuX64, &raw);
+    let remaining = raw.len();
     drop(raw);
-    file.rewind().unwrap();
-    let payload = VerifiedPayload::from_reader(&description, &mut Fragmented(&mut file)).unwrap();
+    let fail = |file: &mut std::fs::File, kind| {
+        file.rewind().unwrap();
+        let mut reader = Fragmented {
+            file,
+            remaining,
+            eof_failure: Some(kind),
+        };
+        let result = VerifiedPayload::from_reader(&description, &mut reader);
+        assert_eq!(reader.remaining, 0, "must consume the full signed body");
+        assert!(reader.eof_failure.is_none(), "must exercise the final read");
+        result
+    };
+    assert!(matches!(
+        fail(&mut file, io::ErrorKind::PermissionDenied),
+        Err(ArchiveError::Read(error)) if error.kind() == io::ErrorKind::PermissionDenied
+    ));
+    println!("DM_LINUX_SIGNED_CI_EOF_ERROR_REFUSED");
+    let payload = fail(&mut file, io::ErrorKind::Interrupted).unwrap();
     let image = InspectedLinuxGnuCli::from_payload(&payload).unwrap();
     let actual = digest(&SHA256, image.bytes())
         .as_ref()
