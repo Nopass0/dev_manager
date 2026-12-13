@@ -240,11 +240,17 @@ def main() -> None:
     archive = Path(sys.argv[1]).resolve(strict=True)
     with TemporaryDirectory(prefix="dm-release-proof-") as temp:
         root = Path(temp)
-        binary = root / ("dm.exe" if os.name == "nt" else "dm")
+        # Keep the executable separate from the caller's project. Exercise
+        # spaces and Cyrillic in the executable path, not only in cwd.
+        bin_dir = root / "папка программы with space"
+        bin_dir.mkdir()
+        binary = bin_dir / ("dm.exe" if os.name == "nt" else "dm")
         workspace = root / "workspace with space пример"
         workspace.mkdir()
         unpack(archive, binary)
         check(binary, workspace)
+        if list(bin_dir.iterdir()) != [binary]:
+            raise AssertionError("Lua left files beside the staged executable")
     print("DEV_RELEASE_ZIP_LUA_PASS")
 
 
