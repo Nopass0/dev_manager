@@ -684,6 +684,7 @@ dependencies = [
  "anyhow",
  "directories",
  "dm-core",
+ "flate2",
  "ring",
  "serde",
  "serde_json",

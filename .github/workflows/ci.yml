@@ -89,6 +89,8 @@ jobs:
           set -euo pipefail
           smoke="$(mktemp -d)"
           trap 'rm -rf -- "$smoke"' EXIT
+          expected_sha="$(sha256sum target/release/dm)"
+          DM_CI_LINUX_GNU_ARCHIVE="${{ matrix.archive }}" DM_CI_LINUX_GNU_EXE_SHA256="${expected_sha%% *}" cargo test --locked -p dm-installer reads_trusted_linux_ci_archive_without_launching -- --ignored
           tar -xzf "${{ matrix.archive }}" -C "$smoke"
           DM_CI_LINUX_GNU_MEMBER="$smoke/dm" cargo test --locked -p dm-installer reads_trusted_ci_linux_gnu_member_without_launching -- --ignored
           bash scripts/smoke-linux-release-lua.sh "$smoke/dm"

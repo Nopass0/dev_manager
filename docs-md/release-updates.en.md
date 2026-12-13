@@ -147,3 +147,10 @@ The stricter GNU/Linux member check also requires exactly one bounded
 `/lib64/ld-linux-x86-64.so.2` path. It rejects a missing, different or
 duplicate interpreter. It does not execute the file, check the installed
 glibc version or enable automatic updates.
+
+The offline GNU/Linux archive inspector accepts the signed CI packer's
+single gzip stream and one regular root `dm` ustar entry, up to 64 MiB.
+It checks the tar checksum and record padding, gzip integrity and the GNU
+x86-64 ELF interpreter. It returns read-only member bytes without extracting
+files, executing the program or checking host libraries. Automatic updates
+remain off.

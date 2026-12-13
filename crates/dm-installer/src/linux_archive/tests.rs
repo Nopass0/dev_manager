@@ -1,0 +1,110 @@
+use super::*;
+use crate::release_plan::{ReleaseAsset, ReleaseMetadata, plan_manifest_review};
+use crate::signed_manifest::verify_manifest;
+use flate2::{Compression, write::GzEncoder};
+use ring::digest::{SHA256, digest};
+use ring::signature::{Ed25519KeyPair, KeyPair};
+use std::io::Write;
+fn signed_payload(target: Target, archive: Vec<u8>) -> VerifiedPayload {
+    let name = target.archive();
+    let size = archive.len() as u64;
+    let sha256 = digest(&SHA256, &archive)
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let manifest = serde_json::to_vec(&serde_json::json!({
+        "schema": 1, "repository": "Nopass0/dev_manager", "tag": "v0.9.0",
+        "archives": [{"name": name, "size": size, "sha256": sha256}]
+    }))
+    .unwrap();
+    let review = plan_manifest_review(
+        "0.8.0",
+        target,
+        &ReleaseMetadata {
+            tag: "v0.9.0",
+            draft: false,
+            prerelease: false,
+            assets: &[
+                ReleaseAsset { name, size },
+                ReleaseAsset {
+                    name: "dm-release-manifest.json",
+                    size: manifest.len() as u64,
+                },
+                ReleaseAsset {
+                    name: "dm-release-manifest.json.sig",
+                    size: 64,
+                },
+            ],
+        },
+    )
+    .unwrap();
+    // Deterministic offline test key, never a release trust root.
+    let key = Ed25519KeyPair::from_seed_unchecked(&[12; 32]).unwrap();
+    let public_key = key.public_key().as_ref().try_into().unwrap();
+    let description =
+        verify_manifest(&review, public_key, &manifest, key.sign(&manifest).as_ref()).unwrap();
+    VerifiedPayload::verify(&description, archive).unwrap()
+}
+
+fn gzip(contents: &[u8]) -> Vec<u8> {
+    let mut writer = GzEncoder::new(Vec::new(), Compression::default());
+    writer.write_all(contents).unwrap();
+    writer.finish().unwrap()
+}
+
+#[test]
+fn keeps_distinct_target_and_member_errors() {
+    let not_tar = gzip(&[0u8; BLOCK]);
+    let wrong = signed_payload(Target::WindowsX64, not_tar.clone());
+    assert!(matches!(
+        InspectedLinuxGnuCli::from_payload(&wrong),
+        Err(LinuxArchiveError::Target)
+    ));
+    let wanted = signed_payload(Target::LinuxGnuX64, not_tar);
+    assert!(matches!(
+        InspectedLinuxGnuCli::from_payload(&wanted),
+        Err(LinuxArchiveError::Member)
+    ));
+}
+
+#[test]
+fn canonical_record_reaches_elf_validation() {
+    let mut tar = [0u8; RECORD];
+    tar[..2].copy_from_slice(b"dm");
+    tar[124..135].copy_from_slice(b"00000000003");
+    tar[148..156].fill(b' ');
+    tar[156] = b'0';
+    tar[257..265].copy_from_slice(b"ustar\x0000");
+    let checksum: usize = tar[..BLOCK].iter().map(|&byte| usize::from(byte)).sum();
+    tar[148..156].copy_from_slice(format!("{checksum:06o}\0 ").as_bytes());
+    tar[BLOCK..BLOCK + 3].copy_from_slice(b"abc");
+    assert!(matches!(
+        inspect(&gzip(&tar)),
+        Err(LinuxArchiveError::Image(LinuxImageError::Header))
+    ));
+    assert!(matches!(
+        inspect(&gzip(&tar[..2 * BLOCK])),
+        Err(LinuxArchiveError::Read(_))
+    ));
+}
+
+#[test]
+#[ignore = "requires exact CI archive and independently known member digest"]
+fn reads_trusted_linux_ci_archive_without_launching() {
+    let file = std::fs::File::open(std::env::var_os("DM_CI_LINUX_GNU_ARCHIVE").unwrap()).unwrap();
+    let mut raw = Vec::new();
+    file.take(128 * 1024 * 1024 + 1)
+        .read_to_end(&mut raw)
+        .unwrap();
+    assert!(raw.len() <= 128 * 1024 * 1024);
+    let payload = signed_payload(Target::LinuxGnuX64, raw);
+    let image = InspectedLinuxGnuCli::from_payload(&payload).unwrap();
+    let actual = digest(&SHA256, image.bytes())
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    assert_eq!(actual, std::env::var("DM_CI_LINUX_GNU_EXE_SHA256").unwrap());
+    println!("DM_LINUX_SIGNED_CI_ARCHIVE_MEMBER_PASS {actual}");
+}
