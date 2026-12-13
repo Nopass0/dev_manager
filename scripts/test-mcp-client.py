@@ -100,6 +100,24 @@ async def check(binary: Path) -> None:
                     ],
                     "truncated": True,
                 }
+                search_schema = next(tool.outputSchema for tool in (await session.list_tools()).tools
+                                     if tool.name == "code.search")
+                assert search_schema is not None
+                Draft202012Validator.check_schema(search_schema)
+                search_validator = Draft202012Validator(search_schema)
+                search_validator.validate(found.structuredContent)
+                assert json.loads(found.content[0].text) == found.structuredContent
+                empty_result = await session.call_tool("code.search", {"query": "not found"})
+                assert empty_result.structuredContent == {"matches": [], "truncated": False}
+                search_validator.validate(empty_result.structuredContent)
+                valid_location = found.structuredContent["matches"][0]
+                for bad in [
+                    {"matches": [dict(valid_location, text="not metadata")], "truncated": False},
+                    {"matches": [dict(valid_location, column=0)], "truncated": False},
+                    {"matches": [valid_location] * 101, "truncated": True},
+                    {"matches": [], "truncated": False, "contents": "unexpected"},
+                ]:
+                    assert not search_validator.is_valid(bad)
                 invalid = await session.call_tool("code.search", {"query": "", "limit": 0})
                 assert invalid.isError
         second = workspace / "src" / "with space.rs"

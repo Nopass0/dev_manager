@@ -107,6 +107,50 @@ fn project_info_schema_describes_an_empty_workspace_without_grants() {
 }
 
 #[test]
+fn code_search_schema_only_describes_bounded_location_metadata() {
+    let temp = Temp::new();
+    let project = ProjectSnapshot::open(&temp.0, &[]).unwrap();
+    let replies = drive(
+        &project,
+        &[
+            begin(),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            request(1, "tools/list", json!({})),
+            request(
+                2,
+                "tools/call",
+                json!({"name":"code.search","arguments":{"query":"needle"}}),
+            ),
+        ],
+    );
+    let search = replies[1]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "code.search")
+        .unwrap();
+    let schema = &search["outputSchema"];
+    assert_eq!(schema["required"], json!(["matches", "truncated"]));
+    assert_eq!(schema["additionalProperties"], false);
+    assert_eq!(schema["properties"]["matches"]["maxItems"], 100);
+    let location = &schema["properties"]["matches"]["items"];
+    assert_eq!(location["required"], json!(["path", "line", "column"]));
+    assert_eq!(location["additionalProperties"], false);
+    assert_eq!(location["properties"]["path"]["maxLength"], 512);
+    assert_eq!(location["properties"]["line"]["minimum"], 1);
+    assert_eq!(location["properties"]["column"]["minimum"], 1);
+    let out = &replies[2]["result"];
+    assert_eq!(
+        out["structuredContent"],
+        json!({"matches":[],"truncated":false})
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(out["content"][0]["text"].as_str().unwrap()).unwrap(),
+        out["structuredContent"]
+    );
+}
+
+#[test]
 fn real_utf8_locations_with_explicit_scope_and_order() {
     let temp = Temp::new();
     fs::create_dir(temp.0.join("with space")).unwrap();

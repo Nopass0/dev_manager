@@ -2,7 +2,7 @@
 
 use crate::{
     ProjectSnapshot, markers,
-    project::{MAX_FILES, MAX_PROJECT_NAME_CHARS},
+    project::{MAX_FILES, MAX_PROJECT_NAME_CHARS, MAX_RESULTS},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -233,6 +233,15 @@ fn dispatch(
                     "required":["start","end"],"additionalProperties":false}},
                 "dependentRequired":{"lineRange":["sourceId"]},
                 "required":["query"],"additionalProperties":false},
+             "outputSchema":{"type":"object","properties":{
+                "matches":{"type":"array","maxItems":MAX_RESULTS,"items":{
+                    "type":"object","properties":{
+                        "path":{"type":"string","minLength":1,"maxLength":512},
+                        "line":{"type":"integer","minimum":1},
+                        "column":{"type":"integer","minimum":1}
+                    },"required":["path","line","column"],"additionalProperties":false}},
+                "truncated":{"type":"boolean"}
+             },"required":["matches","truncated"],"additionalProperties":false},
              "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}),
             ];
             if allow_source_read {

@@ -81,3 +81,5 @@ Reusable agent instructions: [Dev Manager skill](../skills/dev-manager/SKILL.md)
 To narrow the search to a section, also supply an inclusive one-based `lineRange`. A range requires an exact `sourceId`. Lines after EOF contribute no matches; `truncated` counts only matches within the selected range.
 
 `{"query":"needle","sourceId":"src/fixture.rs","lineRange":{"start":2,"end":4}}`
+
+The `code.search` output schema lists only metadata: up to 100 `path` / `line` / `column` locations and the `truncated` flag. It has no source text fields and does not change the response or permissions.
