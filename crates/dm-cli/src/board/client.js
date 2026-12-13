@@ -2,6 +2,7 @@
 
 const columns = [...document.querySelectorAll('.column')];
 const message = document.getElementById('message');
+const refreshButton = document.getElementById('board-refresh');
 const search = document.getElementById('board-search');
 const searchStatus = document.getElementById('board-search-status');
 const tagFilter = document.getElementById('board-tag');
@@ -368,6 +369,8 @@ async function load(focusId) {
   refreshPriorityOptions();
   render();
   filterCards();
+  refreshButton.hidden = true;
+  if (focused === refreshButton) search.focus();
   if (focusId && restore) {
     const replacement = [...document.querySelectorAll('.card')].find(
       card => card.dataset.id === focusId && !card.hidden,
@@ -375,6 +378,27 @@ async function load(focusId) {
     (replacement || search).focus();
   }
 }
+
+function offerSavedRefresh() {
+  message.textContent = 'Изменение сохранено, но доска не обновилась.';
+  refreshButton.hidden = false;
+}
+
+refreshButton.addEventListener('click', async () => {
+  if (busy || refreshButton.hidden) return;
+  busy = true;
+  refreshButton.setAttribute('aria-busy', 'true');
+  message.textContent = 'Обновляем доску…';
+  try {
+    await load();
+    message.textContent = 'Доска обновлена.';
+  } catch {
+    offerSavedRefresh();
+  } finally {
+    refreshButton.removeAttribute('aria-busy');
+    busy = false;
+  }
+});
 
 async function editCard(id, payload) {
   if (busy) return 'failed';
@@ -393,7 +417,7 @@ async function editCard(id, payload) {
       await load();
       return 'saved';
     } catch {
-      message.textContent = 'Изменение сохранено, но доска не обновилась. Перезагрузите страницу.';
+      offerSavedRefresh();
       return 'saved-refresh-failed';
     }
   } catch {
@@ -427,7 +451,7 @@ async function mutate(path, focusId, onConflict) {
     try {
       await load(focusId);
     } catch {
-      message.textContent = 'Изменение сохранено, но доска не обновилась. Перезагрузите страницу.';
+      offerSavedRefresh();
     }
     return true;
   } catch {

@@ -388,6 +388,7 @@ fn render_html() -> String {
   <p id="board-search-status" role="status" aria-live="polite"></p>
 </div>
 <p id="message" role="status" aria-live="polite"></p>
+<button id="board-refresh" type="button" hidden>Обновить доску</button>
 <div class="board">
   <div class="column col-todo" data-status="todo"><h2>▢ Todo<span class="column-count">0</span></h2><div id="todo"></div><p class="column-empty" hidden></p></div>
   <div class="column col-doing" data-status="doing"><h2>◐ In Progress<span class="column-count">0</span></h2><div id="doing"></div><p class="column-empty" hidden></p></div>
