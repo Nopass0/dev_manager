@@ -6,6 +6,14 @@
 Creates `dm.yaml` in the current directory from the built-in template. Skips if
 the file already exists.
 
+## `dm config path`
+From a nested service directory, run `dm config path` to see which project
+file Dev Manager found. It prints only the absolute path. The search starts
+in the current directory and walks up; in one directory, `dm.yaml` takes
+precedence over `dm.yml`. It does not read the file, select an environment
+overlay, or validate the project. If no file is found, the command exits
+nonzero and prints nothing to stdout.
+
 ## `dm start [--no-watch] [--no-restart]`
 Starts every service in `order`/`delay_ms`. Logs are multiplexed into one
 console with colored prefixes. **Ctrl+C** cleanly stops the whole process tree.

@@ -1,4 +1,4 @@
-//! `dm config list|get|edit|validate` — управление dm.yaml из CLI.
+//! `dm config path|list|get|edit|validate` — управление dm.yaml из CLI.
 
 use crate::commands::{ConfigAction, ConfigArgs};
 use crate::output::{print_system, println_styled, success_style};
@@ -11,6 +11,11 @@ use std::env;
 /// Точка входа команды.
 pub async fn run(args: ConfigArgs) -> DmResult<()> {
     match args.action {
+        ConfigAction::Path => {
+            let path = discover_config(&env::current_dir()?)?;
+            println!("{}", path.display());
+            Ok(())
+        }
         ConfigAction::List => {
             let path = discover_config(&env::current_dir()?)?;
             let content = std::fs::read_to_string(&path)?;

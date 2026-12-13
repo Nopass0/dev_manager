@@ -248,6 +248,8 @@ pub struct ConfigArgs {
 /// Подкоманды `dm config`.
 #[derive(Debug, Clone, clap::Subcommand)]
 pub enum ConfigAction {
+    /// Напечатать путь к найденному dm.yaml или dm.yml без чтения файла.
+    Path,
     /// Показать весь dm.yaml.
     List,
     /// Получить значение по dotted-key пути: `services.api.path`.
