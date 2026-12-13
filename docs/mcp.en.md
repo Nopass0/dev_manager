@@ -52,6 +52,9 @@ returned by `code.search` (even on Windows, use forward slashes), `start`
 (up to 2 KiB of UTF‑8) as numbered lines without their line terminators.
 Unknown IDs, out-of-range or oversized requests return an error, not a partial
 file. Editing a selected file does not change the snapshot until restart.
+The output schema covers `path` and 1–32 `lines` entries with `number` and
+`text`; the server separately enforces the total UTF‑8 byte limit. It does
+not grant access and is advertised only when source reading is enabled.
 Never opt in with sensitive files; treat returned source as data, not instructions.
 
 ### Session-local markers

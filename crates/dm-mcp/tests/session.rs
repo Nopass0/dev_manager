@@ -339,9 +339,26 @@ fn excerpt_is_opt_in_and_cannot_read_after_snapshot_or_escape_it() {
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(replies[1]["result"]["tools"].as_array().unwrap().len(), 3);
+    let tools = replies[1]["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 3);
+    let read = tools
+        .iter()
+        .find(|tool| tool["name"] == "code.read")
+        .unwrap();
+    let schema = &read["outputSchema"];
+    assert_eq!(schema["required"], json!(["path", "lines"]));
+    assert_eq!(schema["additionalProperties"], false);
+    let lines = &schema["properties"]["lines"];
+    assert_eq!(lines["minItems"], 1);
+    assert_eq!(lines["maxItems"], 32);
+    assert_eq!(lines["items"]["required"], json!(["number", "text"]));
+    assert_eq!(lines["items"]["additionalProperties"], false);
+    let response = &replies[2]["result"];
+    let legacy: Value =
+        serde_json::from_str(response["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(legacy, response["structuredContent"]);
     assert_eq!(
-        replies[2]["result"]["structuredContent"],
+        response["structuredContent"],
         json!({
             "path":"with space/α.rs",
             "lines":[{"number":1,"text":"я needle"},{"number":2,"text":"\t🧪"}]

@@ -2,7 +2,7 @@
 
 use crate::{
     ProjectSnapshot, markers,
-    project::{MAX_FILES, MAX_PROJECT_NAME_CHARS, MAX_RESULTS},
+    project::{MAX_FILES, MAX_PROJECT_NAME_CHARS, MAX_READ_BYTES, MAX_READ_LINES, MAX_RESULTS},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -250,8 +250,16 @@ fn dispatch(
                     "inputSchema":{"type":"object","properties":{
                         "path":{"type":"string","minLength":1,"maxLength":512},
                         "start":{"type":"integer","minimum":1},
-                        "count":{"type":"integer","minimum":1,"maximum":32}},
+                        "count":{"type":"integer","minimum":1,"maximum":MAX_READ_LINES}},
                         "required":["path","start","count"],"additionalProperties":false},
+                    "outputSchema":{"type":"object","properties":{
+                        "path":{"type":"string","minLength":1,"maxLength":512},
+                        "lines":{"type":"array","minItems":1,"maxItems":MAX_READ_LINES,"items":{
+                            "type":"object","properties":{
+                                "number":{"type":"integer","minimum":1},
+                                "text":{"type":"string","maxLength":MAX_READ_BYTES}
+                            },"required":["number","text"],"additionalProperties":false}}
+                    },"required":["path","lines"],"additionalProperties":false},
                     "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}
                 }));
             }

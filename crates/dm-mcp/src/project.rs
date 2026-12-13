@@ -12,8 +12,8 @@ pub(crate) const MAX_PROJECT_NAME_CHARS: usize = 128;
 const MAX_FILE_BYTES: usize = 128 * 1024;
 const MAX_QUERY_BYTES: usize = 256;
 pub(crate) const MAX_RESULTS: usize = 100;
-const MAX_READ_LINES: usize = 32;
-const MAX_READ_BYTES: usize = 2048;
+pub(crate) const MAX_READ_LINES: usize = 32;
+pub(crate) const MAX_READ_BYTES: usize = 2048;
 
 /// Content opened once from user-supplied source paths, not MCP arguments.
 pub struct ProjectSnapshot {

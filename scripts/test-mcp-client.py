@@ -260,6 +260,24 @@ async def check(binary: Path) -> None:
                     "lines": [{"number": 1, "text": "я needle"},
                               {"number": 2, "text": "needle needle"}],
                 }
+                tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+                schema = tools["code.read"].outputSchema
+                assert schema is not None, "opt-in code.read must advertise its output contract"
+                Draft202012Validator.check_schema(schema)
+                read_validator = Draft202012Validator(schema)
+                read_validator.validate(result.structuredContent)
+                assert json.loads(result.content[0].text) == result.structuredContent
+                line = result.structuredContent["lines"][0]
+                for malformed in (
+                    {"path": "src/fixture.rs", "lines": []},
+                    {"path": "src/fixture.rs", "lines": [line] * 33},
+                    {"path": "src/fixture.rs", "lines": [{**line, "number": 0}]},
+                    {"path": "src/fixture.rs", "lines": [{**line, "text": False}]},
+                    {"path": "src/fixture.rs", "lines": [{**line, "text": "x" * 2049}]},
+                    {"path": "src/fixture.rs", "lines": [{**line, "extra": True}]},
+                    {**result.structuredContent, "source": "unexpected"},
+                ):
+                    assert not read_validator.is_valid(malformed), malformed
                 for path in ("../src/fixture.rs", ".env", "unselected.rs", r"src\fixture.rs"):
                     denied = await session.call_tool(
                         "code.read", {"path": path, "start": 1, "count": 1}
@@ -267,6 +285,41 @@ async def check(binary: Path) -> None:
                     assert denied.isError
                 assert source.read_text(encoding="utf-8") == "edited after startup"
                 source.write_bytes(expected)
+        # The schema bounds line objects; the server still owns UTF-8 byte
+        # accounting and complete-range checks, including multi-byte text.
+        boundary = workspace / "src" / "boundary.rs"
+        boundary_lines = [""] + ["ordinary"] * 31 + ["я" * 1024, "я"]
+        boundary_bytes = ("\r\n".join(boundary_lines) + "\r\n").encode()
+        boundary.write_bytes(boundary_bytes)
+        boundary_process = StdioServerParameters(
+            command=str(binary),
+            args=[*opted_in.args, "--source", "src/boundary.rs"], env=env,
+        )
+        async with stdio_client(boundary_process) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                schema = next(t.outputSchema for t in (await session.list_tools()).tools
+                              if t.name == "code.read")
+                validator = Draft202012Validator(schema)
+                for start, count in ((1, 32), (33, 1)):
+                    answer = await session.call_tool("code.read", {
+                        "path": "src/boundary.rs", "start": start, "count": count,
+                    })
+                    assert not answer.isError
+                    validator.validate(answer.structuredContent)
+                    assert answer.structuredContent == {
+                        "path": "src/boundary.rs",
+                        "lines": [{"number": n, "text": boundary_lines[n - 1]}
+                                  for n in range(start, start + count)],
+                    }
+                    assert json.loads(answer.content[0].text) == answer.structuredContent
+                for start, count in ((1, 33), (33, 2), (34, 2)):
+                    rejected = await session.call_tool("code.read", {
+                        "path": "src/boundary.rs", "start": start, "count": count,
+                    })
+                    assert rejected.isError and rejected.structuredContent is None
+        assert boundary.read_bytes() == boundary_bytes
+        print("DEV_MCP_EXCERPT_SCHEMA_AND_BYTE_BOUNDARY_PASS")
         opted_into_markers = StdioServerParameters(
             command=str(binary),
             args=[*process.args, "--marker", "z:src/fixture.rs:2",

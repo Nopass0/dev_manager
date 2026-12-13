@@ -44,7 +44,9 @@ just to complete a search.
 - If `access.sourceExcerpts` is true and `code.read` is listed, send the exact
   returned path and a small range, e.g.
   `{"path":"src/fixture.rs","start":1,"count":2}`. If disabled or denied,
-  report the positions you already have and the limit; don't try alternate paths.
+  report the positions you already have and the limit; don't try alternate
+  paths. The optional response schema describes numbered lines; only the
+  startup opt-in grants reading, and the server enforces the total byte limit.
 - If the project changes, restart with the same approved inputs before
   verifying new coordinates. A live process serves the snapshot from startup.
 
