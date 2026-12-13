@@ -138,6 +138,11 @@ function filterCards() {
 }
 
 function render() {
+  // Disclosures belong to the current view, not to the persisted board.
+  // Sample just before replacing rows so changes made during a write survive.
+  const expanded = new Set(columns.flatMap(column => (cardRows.get(column) || [])
+    .filter(({card}) => card.querySelector('.card-details[open]'))
+    .map(({card}) => card.dataset.id)));
   for (const column of columns) {
     const status = column.dataset.status;
     const list = document.getElementById(status);
@@ -180,7 +185,10 @@ function render() {
       bindTouchHandle(handle, card);
       card.append(title, handle, actions);
       const details = makeCardDetails(task);
-      if (details) card.append(details);
+      if (details) {
+        details.open = expanded.has(task.id);
+        card.append(details);
+      }
       list.append(card);
       rows.push({
         card,
