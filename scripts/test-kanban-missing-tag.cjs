@@ -18,7 +18,7 @@ async function verify(origin, cwd) {
   const dir = path.join(cwd, '.dm');
   const board = path.join(dir, 'board.json');
   const initial = {tasks: [
-    {id: 't1', title: 'Последняя карточка с меткой', tags: ['CAFÉ'], status: 'todo'},
+    {id: 't1', title: 'Последняя карточка с меткой', tags: ['CAFÉ'], priority: 7, status: 'todo'},
     {id: 't2', title: 'Карточка с другой меткой', tags: ['другая'], status: 'todo'},
     {id: 't3', title: 'Карточка без метки', status: 'doing'},
   ]};
@@ -40,7 +40,9 @@ async function verify(origin, cwd) {
     const first = page => page.locator('[data-id=t1]');
     await Promise.all([first(observer).waitFor(), first(writer).waitFor()]);
     const tags = observer.getByLabel('Метка', {exact: true});
+    const priority = observer.getByLabel('Приоритет', {exact: true});
     await tags.selectOption('café');
+    await priority.selectOption('7');
     const shown = () => observer.locator('.card:not([hidden])').evaluateAll(cards => cards.map(n => n.dataset.id));
     assert.deepEqual(await shown(), ['t1']);
 
@@ -67,7 +69,12 @@ async function verify(origin, cwd) {
     await dialog.waitFor({state: 'hidden'});
     assert.equal(await tags.inputValue(), 'café', 'deleted last matching card must not clear the selected tag');
     assert.equal(await tags.locator('option:checked').textContent(), 'Метка больше не используется: CAFÉ');
+    assert.equal(await priority.inputValue(), '7', 'the missing priority must remain selected as well');
+    assert.equal(await priority.locator('option:checked').textContent(), 'Приоритет больше не используется: 7');
     assert.deepEqual(await shown(), [], 'the observer must not silently broaden the list');
+    await tags.selectOption('');
+    assert.deepEqual(await shown(), [], 'the missing priority alone must not broaden the list');
+    await tags.selectOption('café');
     assert.equal(await observer.locator('#board-search').evaluate(node => node === document.activeElement), true);
 
     if (process.env.DM_BOARD_MISSING_TAG_SCREENSHOT) {
@@ -75,11 +82,12 @@ async function verify(origin, cwd) {
     }
     await observer.getByRole('button', {name: 'Сбросить фильтры'}).press('Enter');
     assert.equal(await tags.inputValue(), '');
+    assert.equal(await priority.inputValue(), '');
     assert.deepEqual(await shown(), ['t2', 't3']);
     assert.deepEqual(posts, ['/api/edit/t1'], 'a refresh or Reset must not write again');
     assert.deepEqual(await readFile(board), afterWrite);
     assert.deepEqual(errors, []);
-    console.log('PASS: two native dm-backed Chromium tabs keep a missing tag until keyboard Reset');
+    console.log('PASS: two native dm-backed Chromium tabs keep missing tag and priority until keyboard Reset');
   } finally {
     await browser.close();
   }
