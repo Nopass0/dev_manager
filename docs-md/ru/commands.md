@@ -66,6 +66,8 @@
 
 `DM_BINARY=./target/debug/dm node scripts/test-kanban-late-focus.cjs` проверяет, что после запоздалого сохранения перемещения фокус остаётся на кнопке выбранной другой карточки. Тест запускает свою временную доску и проверяет, что запись не повторяется.
 
+`DM_BINARY=./target/debug/dm node scripts/test-kanban-edit-focus.cjs` проверяет Tab и Enter на кнопке редактирования той же карточки после её перемещения. Открытие и отмена редактирования не дублируют запись.
+
 ![Chromium: после переноса первой карточки фокус остался на кнопке второй](../../assets/kanban-late-card-focus.webp)
 
 [Кадр Chromium 390 px: сброс фильтров доступен на телефоне](../../assets/kanban-clear-filters-mobile.webp).

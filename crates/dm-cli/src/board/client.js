@@ -377,6 +377,7 @@ async function load(focusId) {
   const cardId = focused?.closest('.card')?.dataset.id;
   const action = focused?.closest('.actions button')?.getAttribute('aria-label');
   const summary = focused?.matches('.card-details summary');
+  const edit = focused?.matches('.edit-card');
   refreshTagOptions();
   refreshPriorityOptions();
   render();
@@ -385,9 +386,9 @@ async function load(focusId) {
   unknownWrite = false;
   if (focused === refreshButton) {
     search.focus();
-  } else if (cardId && (cardId !== focusId || summary)) {
-    // A pending move must not take focus from Details on the same card. If
-    // the initiating move button stayed focused, use the card below instead.
+  } else if (cardId && (cardId !== focusId || summary || edit)) {
+    // A pending move must not take focus from Details or Edit on the same
+    // card. If the initiating move button stayed focused, use the card below.
     const card = [...document.querySelectorAll('.card')].find(
       node => node.dataset.id === cardId && !node.hidden,
     );

@@ -45,6 +45,8 @@ Run `DM_BINARY=./target/debug/dm node scripts/test-kanban-slow-move.cjs` to veri
 
 `DM_BINARY=./target/debug/dm node scripts/test-kanban-late-focus.cjs` checks that a delayed move keeps focus on the same action on a different card. Its disposable board also verifies that the successful move is not replayed.
 
+`DM_BINARY=./target/debug/dm node scripts/test-kanban-edit-focus.cjs` checks Tab and Enter on Edit on the same moving card. Opening and cancelling Edit must not replay the saved move.
+
 ![Actual Chromium: moving one card keeps focus on Edit on the other](../../assets/kanban-late-card-focus.webp)
 
 ![Board after moving cards and reloading](../../assets/kanban-ordered-move.png)
