@@ -118,6 +118,11 @@ or update the application.
 
 Before upload, the ZIP smoke starts the CLI in a disposable working directory with spaces and Cyrillic text. The child checks that `"with spaces"` is one argument and the following argument is still separate.
 
+The Windows ZIP smoke also runs an absolute Cyrillic script path from a
+different working directory. It checks the actual directory of the child,
+the exact UTF-8 output file in the caller's directory, and rejection without
+writing when the expected directory does not match.
+
 The draft updater can inspect a signed Windows ZIP in memory. It accepts only
 one unencrypted root member named `dm.exe`, using Stored or Deflate, verifies
 its length (up to 64 MiB) and AMD64 PE32+ console header, and returns read-only

@@ -163,6 +163,44 @@ log.info("PACKAGED_LUA_NEGATIVE_PASS")
     named = run(filename)
     require(named.returncode == 0, "UTF-8 script filename", named)
     require((workspace / "named-proof").read_bytes() == "файл с пробелом".encode("utf-8"), "named UTF-8 output bytes")
+    # An absolute script path must not set cwd to the script's directory.
+    run_dir, script_dir, wrong_dir = (
+        workspace / name for name in ("рабочая папка", "папка скриптов", "другая папка")
+    )
+    probe_text = """import os, sys
+from pathlib import Path
+if not Path(os.environ["DOT_DM_EXPECTED_RUNDIR"]).samefile(Path.cwd()):
+    raise SystemExit(93)
+sys.stdout.buffer.write("точные байты".encode("utf-8"))
+"""
+    for folder in (run_dir, script_dir, wrong_dir):
+        folder.mkdir()
+        (folder / "cwd-probe.py").write_text(probe_text, encoding="utf-8")
+    absolute_script = script_dir / "проверка пути.lua"
+    absolute_script.write_text(f'''local child = dm_os.exec("{python.name} cwd-probe.py")
+assert(child.code == 0, "cwd mismatch")
+assert(child.stdout == "точные байты" and child.stderr == "")
+local cwd, expected = dm_os.cwd(), dm_os.getenv("DOT_DM_EXPECTED_RUNDIR")
+assert({"cwd:lower() == expected:lower()" if win else "cwd == expected"}, "cwd mismatch")
+fs.write("результат Lua.txt", "из папки запуска")
+log.info("PACKAGED_LUA_CYRILLIC_CWD_PASS")
+''', encoding="utf-8")
+    absolute_env = {**env, "DOT_DM_EXPECTED_RUNDIR": str(run_dir)}
+    marker = b"PACKAGED_LUA_CYRILLIC_CWD_PASS"
+    result_name = "результат Lua.txt"
+    for directory, expected in ((run_dir, True), (wrong_dir, False)):
+        executed = subprocess.run([binary, "lua", str(absolute_script)], cwd=directory, env=absolute_env,
+                                  capture_output=True, timeout=15, check=False)
+        if expected:
+            require(executed.returncode == 0 and marker in executed.stdout, "absolute script", executed)
+            require((directory / result_name).read_bytes() == "из папки запуска".encode("utf-8"),
+                    "absolute script output bytes")
+        else:
+            require(executed.returncode != 0 and marker not in executed.stdout
+                    and b"cwd mismatch" in executed.stderr, "absolute script negative cwd", executed)
+            require(not (directory / result_name).exists(), "wrong cwd wrote a file")
+    require(not (script_dir / result_name).exists(), "script directory was modified")
+
     for script, marker in [
         ("env-update.lua", b"PACKAGED_LUA_ENV_UPDATE_PASS"),
         ("env-original.lua", b"PACKAGED_LUA_ENV_ISOLATION_PASS"),
