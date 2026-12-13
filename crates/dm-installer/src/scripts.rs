@@ -15,7 +15,7 @@ pub const DEFAULT_REPO: &str = "Nopass0/dev_manager";
 /// Скрипт:
 /// 1. Определяет архитектуру (x86_64/aarch64) и ОС.
 /// 2. Скачивает архив `dm-<os>-<arch>.tar.gz` с последнего релиза.
-/// 3. Распаковывает `dm` в `~/.local/bin`.
+/// 3. Проверяет запуск `dm` перед заменой файла в `~/.local/bin`.
 /// 4. Добавляет каталог в PATH через `~/.bashrc`/`~/.zshrc`.
 pub fn bash_installer(repo: &str) -> String {
     format!(
@@ -42,7 +42,11 @@ BIN_DIR="$HOME/.local/bin"
 mkdir -p "$BIN_DIR"
 
 echo "Загрузка dm ($arch-$os) из последнего релиза {repo}..."
-ARCHIVE="/tmp/dm-$$.tar.gz"
+# Stage beside the final binary, on the same filesystem.
+STAGE="$(mktemp -d "$BIN_DIR/.dm-install.XXXXXX")"
+trap 'rm -rf "$STAGE"' 0
+trap 'exit 1' 1 2 15
+ARCHIVE="$STAGE/dm.tar.gz"
 # Берём ссылку на архив из latest release (формат имени файла: dm-<os>-<arch>.tar.gz).
 URL="https://github.com/{repo}/releases/latest/download/dm-$arch-$os.tar.gz"
 if command -v curl >/dev/null 2>&1; then
@@ -53,9 +57,18 @@ else
   echo "Нужен curl или wget." >&2; exit 1
 fi
 
-tar -xzf "$ARCHIVE" -C "$BIN_DIR"
-chmod +x "$BIN_DIR/dm"
-rm -f "$ARCHIVE"
+# Extract only dm; keep the previous executable untouched until preflight succeeds.
+tar -xOzf "$ARCHIVE" dm > "$STAGE/dm"
+chmod +x "$STAGE/dm"
+if ! "$STAGE/dm" --version; then
+  echo "Загруженный dm не запускается. Предыдущая установка не изменена." >&2
+  exit 1
+fi
+if [ -d "$BIN_DIR/dm" ]; then
+  echo "Нельзя заменить каталог $BIN_DIR/dm." >&2
+  exit 1
+fi
+mv -f "$STAGE/dm" "$BIN_DIR/dm"
 
 # Регистрируем ~/.local/bin в PATH, если ещё не зарегистрирован.
 register() {{
@@ -71,7 +84,6 @@ register "$HOME/.profile"
 
 echo "Установлено: $BIN_DIR/dm"
 echo "Перезапустите терминал или выполните: export PATH=\"$HOME/.local/bin:$PATH\""
-"$BIN_DIR/dm" --version || true
 "#
     )
 }
@@ -129,7 +141,8 @@ mod tests {
         assert!(s.contains("set -e"));
         assert!(s.contains("org/repo"));
         assert!(s.contains(".local/bin"));
-        assert!(s.contains("tar -xzf"));
+        assert!(s.contains("tar -xOzf"));
+        assert!(s.contains("if ! \"$STAGE/dm\" --version; then"));
     }
 
     #[test]
