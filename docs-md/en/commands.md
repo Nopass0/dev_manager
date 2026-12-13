@@ -43,6 +43,10 @@ On desktop, drag a card before another card or to the end of a column. The inser
 
 Run `DM_BINARY=./target/debug/dm node scripts/test-kanban-slow-move.cjs` to verify search focus and text through one saved move and a delayed refresh. In PowerShell, set `$env:DM_BINARY` to `dm.exe` first. The test starts a disposable board.
 
+`DM_BINARY=./target/debug/dm node scripts/test-kanban-late-focus.cjs` checks that a delayed move keeps focus on the same action on a different card. Its disposable board also verifies that the successful move is not replayed.
+
+![Actual Chromium: moving one card keeps focus on Edit on the other](../../assets/kanban-late-card-focus.webp)
+
 ![Board after moving cards and reloading](../../assets/kanban-ordered-move.png)
 
 Long boards scroll vertically while dragging near the viewport edge. The highlighted insertion slot determines where the card is saved. Reduced-motion preference lowers the scroll speed; mobile layouts still offer explicit card buttons.

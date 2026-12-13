@@ -361,17 +361,30 @@ async function load(focusId) {
   if (!response.ok) throw new Error('load');
   tasks = await response.json();
   loaded = true;
-  // A slow save must not take focus back from a control the user started
-  // using while the request was pending. Removed card elements can be replaced.
+  // Snapshot the control reached while the server was busy. Render replaces
+  // existing cards, so DOM node identity alone cannot restore keyboard focus.
   const focused = document.activeElement;
-  const restore = focused === document.body || !!focused?.closest('.card');
+  const cardId = focused?.closest('.card')?.dataset.id;
+  const action = focused?.closest('.actions button')?.getAttribute('aria-label');
+  const summary = focused?.matches('.card-details summary');
   refreshTagOptions();
   refreshPriorityOptions();
   render();
   filterCards();
   refreshButton.hidden = true;
-  if (focused === refreshButton) search.focus();
-  if (focusId && restore) {
+  if (focused === refreshButton) {
+    search.focus();
+  } else if (cardId && cardId !== focusId) {
+    const card = [...document.querySelectorAll('.card')].find(
+      node => node.dataset.id === cardId && !node.hidden,
+    );
+    const control = action
+      ? [...(card?.querySelectorAll('.actions button:not(:disabled)') || [])].find(
+        button => button.getAttribute('aria-label') === action,
+      )
+      : summary ? card?.querySelector('.card-details summary') : null;
+    (control || card || search).focus();
+  } else if (focusId && (cardId || focused === document.body)) {
     const replacement = [...document.querySelectorAll('.card')].find(
       card => card.dataset.id === focusId && !card.hidden,
     );
