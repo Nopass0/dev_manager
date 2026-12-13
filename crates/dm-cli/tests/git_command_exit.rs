@@ -24,6 +24,7 @@ impl Fixture {
             let path = f.0.join(repo);
             fs::create_dir(&path).expect("new repository directory");
             f.git(&path, &["init", "--quiet", "--initial-branch=fixture"]);
+            f.git(&path, &["config", "--local", "core.autocrlf", "false"]);
             f.git(
                 &path,
                 &[
@@ -112,4 +113,52 @@ fn rebase_still_returns_zero_when_every_repo_succeeds() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stdout).contains("2/2"));
     assert_eq!(f.heads(), before);
+}
+
+#[test]
+fn mixed_rebase_keeps_the_successful_repo_updated() {
+    let f = Fixture::new();
+    let first = f.0.join("first");
+    let second = f.0.join("second");
+    let before = f.heads();
+
+    f.git(&first, &["checkout", "--quiet", "target"]);
+    fs::write(first.join("feature.txt"), b"accepted in first\n").unwrap();
+    f.git(&first, &["add", "--", "feature.txt"]);
+    f.git(
+        &first,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "-m",
+            "add committed fixture file",
+        ],
+    );
+    let target = f.git(&first, &["rev-parse", "target"]);
+    f.git(&first, &["checkout", "--quiet", "fixture"]);
+    assert_ne!(before[0], target);
+    assert!(!first.join("feature.txt").exists());
+
+    let mixed = f.rebase("target");
+    let out = String::from_utf8_lossy(&mixed.stdout);
+    assert!(out.contains("1/2") && out.contains('✓') && out.contains('✗'));
+    assert_eq!(f.heads(), [target, before[1].clone()]);
+    // Git for Windows may choose a local newline policy; inspect the committed blob.
+    assert_eq!(
+        f.git(&first, &["show", "HEAD:feature.txt"]),
+        b"accepted in first\n"
+    );
+    assert!(!second.join("feature.txt").exists());
+    for repo in [&first, &second] {
+        assert!(f.git(repo, &["status", "--porcelain"]).is_empty());
+        assert!(!repo.join(".git/rebase-merge").exists());
+        assert!(!repo.join(".git/rebase-apply").exists());
+    }
+    assert_eq!(mixed.status.code(), Some(1), "{mixed:?}");
 }
