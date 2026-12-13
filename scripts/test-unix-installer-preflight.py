@@ -43,6 +43,7 @@ cp "$TEST_ARCHIVE" "$4"
             ("bad-over-existing", "dm", bad, True),
             ("bad-fresh", "dm", bad, False),
             ("missing-dm", "wrong-name", good, True),
+            ("directory-destination", "dm", good, False),
             ("successful", "dm", good, True),
         ]:
             base = root / variant
@@ -51,6 +52,10 @@ cp "$TEST_ARCHIVE" "$4"
             destination.parent.mkdir(parents=True)
             if existing:
                 destination.write_bytes(previous)
+            marker = destination / "keep.txt"
+            if variant == "directory-destination":
+                destination.mkdir()
+                marker.write_bytes(previous)
             rc = home / ".profile"
             rc.write_bytes(profile)
             archive = base / "fixture.tar.gz"
@@ -66,10 +71,20 @@ cp "$TEST_ARCHIVE" "$4"
             if variant == "successful":
                 assert run.returncode == 0 and destination.read_bytes() == good, run
                 assert b"export PATH=" in rc.read_bytes(), run
+                first_profile = rc.read_bytes()
+                repeated = subprocess.run(["/bin/sh", str(installer)], env=env, cwd=base,
+                                          capture_output=True, timeout=10)
+                assert repeated.returncode == 0 and destination.read_bytes() == good, repeated
+                assert rc.read_bytes() == first_profile, repeated
+                assert log.read_bytes() == b"fetched\nfetched\n", repeated
+                assert not list(destination.parent.glob(".dm-install.*")), repeated
             else:
                 assert run.returncode != 0, (variant, run)
                 assert rc.read_bytes() == profile, (variant, run)
-                if existing:
+                if variant == "directory-destination":
+                    assert list(destination.iterdir()) == [marker], (variant, run)
+                    assert marker.read_bytes() == previous, (variant, run)
+                elif existing:
                     assert destination.read_bytes() == previous, (variant, run)
                 else:
                     assert not destination.exists(), (variant, run)
