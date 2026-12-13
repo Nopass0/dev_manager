@@ -17,6 +17,23 @@ and 128 KiB each. Hidden directories and links are rejected; Unix hard links
 are also rejected. This is not OS-level isolation from concurrent local changes.
 There is no write, shell, Lua runner, network transport or deployment.
 
+## Check the executable before connecting
+
+Run these in a terminal on the same machine as your MCP client:
+
+```text
+dm --version
+dm mcp serve --help
+```
+
+Use the same executable path as in the client configuration (`dm.exe` on
+Windows). If a Linux build reports `libxdo.so.3` missing, the executable
+has not started and changing MCP arguments will not fix it. On Debian
+or Ubuntu, check that the distro package `libxdo3` is installed; on other
+distributions, check the package that provides that library. If help does
+not recognize `mcp`, that executable does not include the command. If help
+opens, it confirms startup only; use the client smoke test to check stdio.
+
 Run `cargo test --locked -p dm-mcp` and optionally run the official Python
 MCP client smoke: `python scripts/test-mcp-client.py target/debug/dm` with
 `mcp==1.26.0`. Supply the built `dm.exe` on Windows. Two simultaneous
