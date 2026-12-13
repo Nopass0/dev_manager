@@ -69,7 +69,7 @@ Cards with existing descriptions, labels or nonzero priorities show a collapsed 
 
 **Edit** remains available on filtered cards. It saves only the title (up to 512 UTF-8 bytes) and description (up to 4096 bytes), preserving the ID, position, labels and priority. If another tab changed the text, the form keeps your draft and blocks overwriting the newer text. Copy what you need and reopen the card.
 
-If the change was saved but the board could not show fresh data, choose **Refresh board**. It fetches the board again without resending your change or clearing filters. Expanded details stay open when the board updates in the same tab, including after a move; reloading the page resets them.
+If the change was saved but the board could not show fresh data, choose **Refresh board**. It fetches the board again without resending your change or clearing filters. Expanded details stay open when the board updates in the same tab, including after a move; reloading the page resets them. If you focus Details on the moving card while the move is pending, focus stays on that control after the move.
 
 ![Actual local board: card editor in Chromium at 390 px](../../assets/kanban-card-edit-mobile.webp)
 
@@ -83,6 +83,8 @@ If the change was saved but the board could not show fresh data, choose **Refres
 [Actual 390 px Chromium capture: a deleted last label remains selected](../../assets/kanban-missing-tag-mobile.webp). With Playwright and Chromium installed, run `DM_BINARY=./target/debug/dm node scripts/test-kanban-missing-tag.cjs` (set `DM_BINARY` to the built executable on Windows). It starts its own temporary board and two browser tabs.
 
 ![Live local board: legacy card details opened at 390 px](../../assets/kanban-card-details.webp)
+
+![Actual Chromium capture at 390 px: Details stays focused after the card moves](../../assets/kanban-move-details-focus.webp)
 
 Search matches card titles case-insensitively and shows visible/total counts. An empty column is marked differently from a column with no matching titles. While searching, card moves and deletion are disabled to preserve unambiguous positions. Press Escape in the search field (or clear it) to restore all cards and their saved order without rewriting the board. For the 104-card browser scenario, start a separate empty loopback board on port 19120 and run `node scripts/test-kanban-search.cjs`.
 For a 1,000-card stress check, start a fresh empty board and set `DM_BOARD_SEARCH_SIZE=1000` before running the script again. It reports median and maximum search handler and DOM time, not frame rate.

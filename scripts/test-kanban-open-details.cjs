@@ -63,7 +63,36 @@ async function main() {
       await page.reload();
       await page.locator('#doing [data-id=t1]').waitFor();
       assert.deepEqual(await openIds(), [], 'view state is not persisted to disk');
-      console.log('DEV1820_OPEN_DETAILS_PASS');
+      let finishSame;
+      let sawSame;
+      const heldSame = new Promise(resolve => { finishSame = resolve; });
+      const seenSame = new Promise(resolve => { sawSame = resolve; });
+      await page.route('**/api/move/t2/doing', async route => {
+        sawSame();
+        await heldSame;
+        await route.continue();
+      });
+      await card('t2').getByRole('button', { name: 'Переместить в Doing' }).click();
+      await seenSame;
+      try {
+        await toggle('t2');
+        assert.equal(await summary('t2').evaluate(node => node === document.activeElement), true);
+      } finally {
+        finishSame();
+      }
+      await page.locator('#doing [data-id=t2]').waitFor();
+      assert.deepEqual(await openIds(), ['t2']);
+      assert.equal(await summary('t2').evaluate(node => node === document.activeElement), true,
+        'keep focus on the Details control reached during this card’s own move');
+      if (process.env.DM_BOARD_DETAILS_FOCUS_SCREENSHOT) {
+        await card('t2').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: process.env.DM_BOARD_DETAILS_FOCUS_SCREENSHOT });
+      }
+      await page.keyboard.press('Enter');
+      assert.deepEqual(await openIds(), []);
+      assert.deepEqual(requests, ['/api/move/t1/doing', '/api/move/t2/doing']);
+      assert.deepEqual(errors, []);
+      console.log('DEV1940_OPEN_DETAILS_FOCUS_PASS');
     });
   } finally {
     await browser.close();

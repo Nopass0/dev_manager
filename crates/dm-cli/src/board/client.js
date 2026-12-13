@@ -385,7 +385,9 @@ async function load(focusId) {
   unknownWrite = false;
   if (focused === refreshButton) {
     search.focus();
-  } else if (cardId && cardId !== focusId) {
+  } else if (cardId && (cardId !== focusId || summary)) {
+    // A pending move must not take focus from Details on the same card. If
+    // the initiating move button stayed focused, use the card below instead.
     const card = [...document.querySelectorAll('.card')].find(
       node => node.dataset.id === cardId && !node.hidden,
     );
