@@ -41,6 +41,8 @@ stdio sessions verify that an identical relative path and marker ID stay
 separate across projects, including a filename with spaces and Cyrillic.
 The changed file becomes visible only after restarting its session.
 
+Try the [verified starter](../examples/mcp-read-only/README.md) before pointing a client at a real project. The official-client smoke checks its exact metadata and confirms the startup flags are present in Bash and PowerShell completions. This does not install completions.
+
 ### Optional source excerpts
 
 Add `--allow-source-read` to the startup command only if the selected client

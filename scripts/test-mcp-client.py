@@ -8,6 +8,8 @@ from contextlib import AsyncExitStack
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
@@ -54,6 +56,56 @@ async def validate_project_info(session: ClientSession, workspace: Path, count: 
         {**data, "access": {"sourceExcerpts": sources, "markerMetadata": markers}},
     ):
         assert not validator.is_valid(malformed), malformed
+
+
+async def check_documented_cli(binary: Path) -> None:
+    example = Path(__file__).resolve().parents[1] / "examples/mcp-read-only"
+    config = json.loads((example / "client.example.json").read_text(encoding="utf-8"))
+    assert config["command"] == "dm"
+    with TemporaryDirectory(prefix="dm-mcp-documented-") as temp:
+        root = Path(temp)
+        workspace = root / "starter example"
+        shutil.copytree(example, workspace)
+        source = workspace / "src/fixture.rs"
+        original = source.read_bytes()
+        args = config["args"].copy()
+        args[args.index("--workspace") + 1] = str(workspace)
+
+        env = {"RUST_LOG": "off"}
+        if "LD_LIBRARY_PATH" in os.environ:
+            env["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH"]
+        process = StdioServerParameters(command=str(binary), args=args, env=env)
+        async with stdio_client(process) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                await validate_project_info(session, workspace, 1, markers=True)
+                assert {tool.name for tool in (await session.list_tools()).tools} == {
+                    "project.info", "code.search", "project.markers",
+                }
+                found = await session.call_tool("code.search", {"query": "RELEASE_LABEL"})
+                assert not found.isError
+                assert found.structuredContent == {"matches": [
+                    {"path": "src/fixture.rs", "line": 1, "column": 11},
+                    {"path": "src/fixture.rs", "line": 4, "column": 5},
+                ], "truncated": False}
+                marker = await session.call_tool("project.markers", {"id": "label"})
+                assert not marker.isError
+                assert marker.structuredContent == {"markers": [
+                    {"id": "label", "path": "src/fixture.rs", "line": 3, "endLine": 5},
+                ]}
+        assert source.read_bytes() == original
+
+        help_text = subprocess.run([binary, "mcp", "serve", "--help"], cwd=root,
+                                   capture_output=True, text=True, encoding="utf-8",
+                                   timeout=8, check=True).stdout
+        for shell in ("bash", "powershell"):
+            completion = subprocess.run([binary, "completions", shell], cwd=root,
+                                        capture_output=True, text=True, encoding="utf-8",
+                                        timeout=8, check=True)
+            assert not completion.stderr
+            for flag in ("--workspace", "--source", "--marker", "--allow-source-read"):
+                assert flag in help_text and flag in completion.stdout, (shell, flag)
+        print("DEV_MCP_DOCUMENTED_STARTER_AND_COMPLETIONS_PASS")
 
 
 async def check(binary: Path) -> None:
@@ -514,4 +566,6 @@ async def check_independent_snapshots(binary: Path, root: Path, env: dict[str, s
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("usage: test-mcp-client.py path/to/dm")
-    asyncio.run(asyncio.wait_for(check(Path(sys.argv[1]).resolve()), 30))
+    dm = Path(sys.argv[1]).resolve()
+    asyncio.run(asyncio.wait_for(check_documented_cli(dm), 30))
+    asyncio.run(asyncio.wait_for(check(dm), 30))
