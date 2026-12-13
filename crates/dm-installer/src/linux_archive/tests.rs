@@ -1,14 +1,15 @@
 use super::*;
 use crate::release_plan::{ReleaseAsset, ReleaseMetadata, plan_manifest_review};
-use crate::signed_manifest::verify_manifest;
+use crate::signed_manifest::{VerifiedArchive, verify_manifest};
 use flate2::{Compression, write::GzEncoder};
 use ring::digest::{SHA256, digest};
 use ring::signature::{Ed25519KeyPair, KeyPair};
-use std::io::Write;
-fn signed_payload(target: Target, archive: Vec<u8>) -> VerifiedPayload {
+use std::io::{self, Seek, Write};
+
+fn signed_description(target: Target, archive: &[u8]) -> VerifiedArchive {
     let name = target.archive();
     let size = archive.len() as u64;
-    let sha256 = digest(&SHA256, &archive)
+    let sha256 = digest(&SHA256, archive)
         .as_ref()
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -42,8 +43,11 @@ fn signed_payload(target: Target, archive: Vec<u8>) -> VerifiedPayload {
     // Deterministic offline test key, never a release trust root.
     let key = Ed25519KeyPair::from_seed_unchecked(&[12; 32]).unwrap();
     let public_key = key.public_key().as_ref().try_into().unwrap();
-    let description =
-        verify_manifest(&review, public_key, &manifest, key.sign(&manifest).as_ref()).unwrap();
+    verify_manifest(&review, public_key, &manifest, key.sign(&manifest).as_ref()).unwrap()
+}
+
+fn signed_payload(target: Target, archive: Vec<u8>) -> VerifiedPayload {
+    let description = signed_description(target, &archive);
     VerifiedPayload::verify(&description, archive).unwrap()
 }
 
@@ -92,13 +96,27 @@ fn canonical_record_reaches_elf_validation() {
 #[test]
 #[ignore = "requires exact CI archive and independently known member digest"]
 fn reads_trusted_linux_ci_archive_without_launching() {
-    let file = std::fs::File::open(std::env::var_os("DM_CI_LINUX_GNU_ARCHIVE").unwrap()).unwrap();
+    struct Fragmented<'a>(&'a mut std::fs::File);
+
+    impl Read for Fragmented<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let chunk = buffer.len().min(4001);
+            self.0.read(&mut buffer[..chunk])
+        }
+    }
+
+    let mut file =
+        std::fs::File::open(std::env::var_os("DM_CI_LINUX_GNU_ARCHIVE").unwrap()).unwrap();
     let mut raw = Vec::new();
-    file.take(128 * 1024 * 1024 + 1)
+    (&mut file)
+        .take(128 * 1024 * 1024 + 1)
         .read_to_end(&mut raw)
         .unwrap();
     assert!(raw.len() <= 128 * 1024 * 1024);
-    let payload = signed_payload(Target::LinuxGnuX64, raw);
+    let description = signed_description(Target::LinuxGnuX64, &raw);
+    drop(raw);
+    file.rewind().unwrap();
+    let payload = VerifiedPayload::from_reader(&description, &mut Fragmented(&mut file)).unwrap();
     let image = InspectedLinuxGnuCli::from_payload(&payload).unwrap();
     let actual = digest(&SHA256, image.bytes())
         .as_ref()

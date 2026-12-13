@@ -154,3 +154,5 @@ It checks the tar checksum and record padding, gzip integrity and the GNU
 x86-64 ELF interpreter. It returns read-only member bytes without extracting
 files, executing the program or checking host libraries. Automatic updates
 remain off.
+
+The CI archive test feeds the exact signed fixture through short reads before comparing the inspected member with the original executable.
