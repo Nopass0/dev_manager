@@ -7,7 +7,8 @@ use std::fs::{self, File, Metadata};
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
-const MAX_FILES: usize = 64;
+pub(crate) const MAX_FILES: usize = 64;
+pub(crate) const MAX_PROJECT_NAME_CHARS: usize = 128;
 const MAX_FILE_BYTES: usize = 128 * 1024;
 const MAX_QUERY_BYTES: usize = 256;
 const MAX_RESULTS: usize = 100;
@@ -68,7 +69,7 @@ impl ProjectSnapshot {
             .file_name()
             .and_then(|s| s.to_str())
             .ok_or_else(|| invalid("workspace must be a named UTF-8 directory"))?;
-        if name.chars().count() > 128 || name.chars().any(char::is_control) {
+        if name.chars().count() > MAX_PROJECT_NAME_CHARS || name.chars().any(char::is_control) {
             return Err(invalid("invalid workspace name"));
         }
         let mut files = Vec::with_capacity(sources.len());

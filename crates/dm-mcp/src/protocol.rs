@@ -1,6 +1,9 @@
 //! MCP 2025-11-25 stdio transport and JSON-RPC state machine.
 
-use crate::{ProjectSnapshot, markers};
+use crate::{
+    ProjectSnapshot, markers,
+    project::{MAX_FILES, MAX_PROJECT_NAME_CHARS},
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Write};
@@ -205,6 +208,19 @@ fn dispatch(
             let mut tools = vec![
                 json!({"name":"project.info", "title":"Project info", "description":"Name, size, and current permissions of the read-only source snapshot.",
              "inputSchema":{"type":"object","properties":{},"additionalProperties":false},
+             "outputSchema":{"type":"object","properties":{
+                "name":{"type":"string","minLength":1,"maxLength":MAX_PROJECT_NAME_CHARS},
+                "sourceCount":{"type":"integer","minimum":0,"maximum":MAX_FILES},
+                "readOnly":{"type":"boolean","const":true},
+                "access":{"type":"object","properties":{
+                    "sourceExcerpts":{"type":"boolean"},
+                    "markerMetadata":{"type":"boolean"},
+                    "write":{"type":"boolean","const":false},
+                    "execute":{"type":"boolean","const":false},
+                    "network":{"type":"boolean","const":false}
+                },"required":["sourceExcerpts","markerMetadata","write","execute","network"],
+                  "additionalProperties":false}
+             },"required":["name","sourceCount","readOnly","access"],"additionalProperties":false},
              "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}),
                 json!({"name":"code.search","title":"Code search","description":"Find literal source text, optionally in one exact startup source ID and inclusive line range. Returns filenames and 1-based Unicode scalar positions, never source contents.",
              "inputSchema":{"type":"object","properties":{

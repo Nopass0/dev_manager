@@ -25,6 +25,37 @@ def skill_requests() -> list[dict]:
     return requests
 
 
+async def validate_project_info(session: ClientSession, workspace: Path, count: int,
+                                *, sources: bool = False, markers: bool = False) -> None:
+    tools = (await session.list_tools()).tools
+    schema = next(tool.outputSchema for tool in tools if tool.name == "project.info")
+    assert schema is not None
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
+    info = await session.call_tool("project.info", {})
+    data = info.structuredContent
+    assert not info.isError
+    assert data == {
+        "name": workspace.name, "sourceCount": count, "readOnly": True,
+        "access": {"sourceExcerpts": sources, "markerMetadata": markers,
+                   "write": False, "execute": False, "network": False},
+    }
+    assert json.loads(info.content[0].text) == data
+    validator.validate(data)
+    for malformed in (
+        {**data, "root": str(workspace)},
+        {**data, "sourceCount": -1},
+        {**data, "sourceCount": 65},
+        {**data, "readOnly": False},
+        {**data, "access": {**data["access"], "write": True}},
+        {**data, "access": {**data["access"], "execute": True}},
+        {**data, "access": {**data["access"], "network": True}},
+        {**data, "access": {**data["access"], "sourceExcerpts": "true"}},
+        {**data, "access": {"sourceExcerpts": sources, "markerMetadata": markers}},
+    ):
+        assert not validator.is_valid(malformed), malformed
+
+
 async def check(binary: Path) -> None:
     with TemporaryDirectory(prefix="dm-mcp-") as temp:
         workspace = Path(temp) / "read only workspace"
@@ -46,6 +77,13 @@ async def check(binary: Path) -> None:
                   "--source", "src/fixture.rs"],
             env=env,
         )
+        empty = StdioServerParameters(command=str(binary),
+                                      args=process.args[:4], env=env)
+        async with stdio_client(empty) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                await validate_project_info(session, workspace, 0)
+
         async with stdio_client(process) as (read, write):
             async with ClientSession(read, write) as session:
                 hello = await session.initialize()
@@ -53,12 +91,7 @@ async def check(binary: Path) -> None:
                 assert set(tool.name for tool in (await session.list_tools()).tools) == {
                     "project.info", "code.search"
                 }
-                info = await session.call_tool("project.info", {})
-                assert info.structuredContent == {
-                    "name": "read only workspace", "sourceCount": 1, "readOnly": True,
-                    "access": {"sourceExcerpts": False, "markerMetadata": False,
-                               "write": False, "execute": False, "network": False},
-                }
+                await validate_project_info(session, workspace, 1)
                 found = await session.call_tool("code.search", {"query": "needle", "limit": 2})
                 assert found.structuredContent == {
                     "matches": [
@@ -147,9 +180,7 @@ async def check(binary: Path) -> None:
                 assert {tool.name for tool in (await session.list_tools()).tools} == {
                     "project.info", "code.search", "code.read",
                 }
-                access = (await session.call_tool("project.info", {})).structuredContent["access"]
-                assert access == {"sourceExcerpts": True, "markerMetadata": False,
-                                  "write": False, "execute": False, "network": False}
+                await validate_project_info(session, workspace, 1, sources=True)
                 source.write_text("edited after startup", encoding="utf-8")
                 result = await session.call_tool(
                     "code.read", {"path": "src/fixture.rs", "start": 1, "count": 2}
@@ -179,9 +210,7 @@ async def check(binary: Path) -> None:
                 assert {tool.name for tool in (await session.list_tools()).tools} == {
                     "project.info", "code.search", "project.markers",
                 }
-                access = (await session.call_tool("project.info", {})).structuredContent["access"]
-                assert access == {"sourceExcerpts": False, "markerMetadata": True,
-                                  "write": False, "execute": False, "network": False}
+                await validate_project_info(session, workspace, 1, markers=True)
                 result = await session.call_tool("project.markers", {})
                 assert result.structuredContent == {"markers": [
                     {"id": "a", "path": "src/fixture.rs", "line": 1},
@@ -268,6 +297,7 @@ async def check(binary: Path) -> None:
         async with stdio_client(documented) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
+                await validate_project_info(session, workspace, 1, sources=True, markers=True)
                 info = await session.call_tool("project.info", info_args)
                 assert info.structuredContent["access"] == {
                     "sourceExcerpts": True, "markerMetadata": True,

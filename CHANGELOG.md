@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- MCP: `tools/list` описывает существующий ответ `project.info`. / Discover the existing `project.info` response schema in `tools/list`.
+
 - MCP: буквальный поиск внутри диапазона строк выбранного файла. / Limit a literal search to an inclusive line range in the selected file.
 
 - MCP: фильтр меток по префиксу внутри диапазона строк. / Filter startup markers by prefix within a source line range.

@@ -6,7 +6,7 @@ Repeat `--source` for each trusted source file. Without sources you can
 read only the project summary. See the [configuration example](mcp.md).
 
 The stdio process opens no port and executes no tools or project configuration.
-`project.info` returns only the project name, source count and read-only mode.
+`project.info` returns only the project name, source count and read-only mode. Its `tools/list` output schema describes the existing fields, including the two startup opt-ins; it exposes no absolute path.
 `code.search` returns relative paths and 1-based Unicode positions for literal,
 case-sensitive matches, without snippets. The max result count is 100; the
 default is 20. Restart to refresh the snapshot after code changes.

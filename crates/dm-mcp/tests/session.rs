@@ -53,6 +53,60 @@ fn drive(proj: &ProjectSnapshot, msgs: &[Value]) -> Vec<Value> {
 }
 
 #[test]
+fn project_info_schema_describes_an_empty_workspace_without_grants() {
+    let temp = Temp::new();
+    let project = ProjectSnapshot::open(&temp.0, &[]).unwrap();
+    let replies = drive(
+        &project,
+        &[
+            begin(),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            request(1, "tools/list", json!({})),
+            request(
+                2,
+                "tools/call",
+                json!({"name":"project.info","arguments":{}}),
+            ),
+        ],
+    );
+    let info = replies[1]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "project.info")
+        .unwrap();
+    let schema = &info["outputSchema"];
+    assert_eq!(
+        schema["required"],
+        json!(["name", "sourceCount", "readOnly", "access"])
+    );
+    assert_eq!(schema["additionalProperties"], false);
+    assert_eq!(schema["properties"]["sourceCount"]["minimum"], 0);
+    assert_eq!(schema["properties"]["sourceCount"]["maximum"], 64);
+    assert_eq!(schema["properties"]["readOnly"]["const"], true);
+    let access = &schema["properties"]["access"];
+    assert_eq!(access["additionalProperties"], false);
+    for key in ["write", "execute", "network"] {
+        assert_eq!(access["properties"][key]["const"], false);
+    }
+    let result = &replies[2]["result"];
+    assert_eq!(
+        result["structuredContent"],
+        json!({
+            "name":temp.0.file_name().unwrap().to_str().unwrap(),
+            "sourceCount":0,"readOnly":true,"access":{
+                "sourceExcerpts":false,"markerMetadata":false,
+                "write":false,"execute":false,"network":false
+            }
+        })
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap()).unwrap(),
+        result["structuredContent"]
+    );
+}
+
+#[test]
 fn real_utf8_locations_with_explicit_scope_and_order() {
     let temp = Temp::new();
     fs::create_dir(temp.0.join("with space")).unwrap();
