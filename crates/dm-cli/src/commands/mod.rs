@@ -257,8 +257,12 @@ pub enum ConfigAction {
         #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
         from: Option<PathBuf>,
     },
-    /// Показать весь dm.yaml.
-    List,
+    /// Показать содержимое найденного dm.yaml или dm.yml без подстановок.
+    List {
+        /// Начать поиск из существующего каталога вместо текущего.
+        #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
+        from: Option<PathBuf>,
+    },
     /// Получить значение по dotted-key пути: `services.api.path`.
     Get {
         /// Ключ верхнего уровня или services.ИМЯ.ПОЛЕ.

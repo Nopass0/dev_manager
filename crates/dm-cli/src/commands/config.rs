@@ -32,8 +32,8 @@ pub async fn run(args: ConfigArgs) -> DmResult<()> {
             }
             Ok(())
         }
-        ConfigAction::List => {
-            let path = discover_config(&env::current_dir()?)?;
+        ConfigAction::List { from } => {
+            let path = discover_from(from)?;
             let content = std::fs::read_to_string(&path)?;
             println!("{content}");
             Ok(())

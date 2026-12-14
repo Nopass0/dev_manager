@@ -358,3 +358,59 @@ fn validate_quiet_help_completion_and_scope() {
     assert_eq!(invalid.status.code(), Some(2), "{invalid:?}");
     assert!(invalid.stdout.is_empty());
 }
+
+#[test]
+fn list_from_prints_nearest_raw_file_without_expanding_or_reading_overlays() {
+    let p = Project::new();
+    let selected = p.0.join("другой проект");
+    let nested = selected.join("nested");
+    fs::create_dir_all(&nested).unwrap();
+    let local = b"local: current-project\n";
+    fs::write(p.0.join("dm.yaml"), local).unwrap();
+    let raw = b"# intentionally malformed: list is not validation\nversion: [\nvalue: ${FIXTURE}\n";
+    fs::write(selected.join("dm.yml"), b"extension: loses\n").unwrap();
+    fs::write(selected.join("dm.yaml"), raw).unwrap();
+    fs::write(selected.join(".env"), b"FIXTURE=unexpanded-fixture\n").unwrap();
+
+    let default = p.run(&p.0, &["config", "list"]);
+    assert!(default.status.success());
+    assert_eq!(default.stdout, [local.as_slice(), b"\n"].concat());
+
+    let from = p.run(&p.0, &["config", "list", "--from", "другой проект/nested"]);
+    assert!(from.status.success(), "{from:?}");
+    assert_eq!(from.stdout, [raw.as_slice(), b"\n"].concat());
+    assert!(from.stderr.is_empty());
+    assert_eq!(fs::read(selected.join("dm.yaml")).unwrap(), raw);
+
+    for invalid in ["missing", "dm.yaml"] {
+        let bad = p.run(&p.0, &["config", "list", "--from", invalid]);
+        assert!(!bad.status.success(), "{bad:?}");
+        assert!(bad.stdout.is_empty());
+        assert!(!bad.stderr.is_empty());
+    }
+}
+
+#[test]
+fn list_from_appears_in_help_and_both_generated_completions() {
+    let p = Project::new();
+    let help = p.run(&p.0, &["config", "list", "--help"]);
+    assert!(help.status.success());
+    assert!(String::from_utf8_lossy(&help.stdout).contains("--from <DIR>"));
+
+    for (shell, section, end) in [
+        ("bash", "dm__subcmd__config__subcmd__list)", ";;"),
+        ("powershell", "dm;config;list", "break"),
+    ] {
+        let match_text = p.run(&p.0, &["completions", shell]);
+        assert!(match_text.status.success());
+        let completions = String::from_utf8(match_text.stdout).unwrap();
+        let flags = completions
+            .split(section)
+            .nth(1)
+            .unwrap()
+            .split(end)
+            .next()
+            .unwrap();
+        assert!(flags.contains("--from"), "{shell}: {flags}");
+    }
+}

@@ -21,6 +21,14 @@ produces no JSON on stdout and exits nonzero; plain output is unchanged.
 
 Run `dm config path --from "examples/fullstack" --json` from the repository root to start the search in that example. Relative directories are resolved from your current directory. A missing path or a file passed as `--from` fails without writing to stdout.
 
+## `dm config list [--from DIR]`
+
+`dm config list --from "examples/fullstack"` prints the nearest raw YAML
+file from that directory. It does not parse the YAML, expand variables,
+read overlays, or change your working directory. Without the flag, search
+starts in the current directory as before. A missing directory or file passed
+as `--from` returns an error without writing to stdout.
+
 ## `dm config get --json`
 
 From a nested directory, run `dm config get services.api.path --json`. Use `--from DIR` to read the nearest project from a different existing directory without changing your working directory. A missing directory or a file fails without writing to stdout.

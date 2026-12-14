@@ -272,6 +272,8 @@ linter:
 
 Для CI: `dm config validate --quiet --from "examples/fullstack"` ничего не печатает при успехе. Ошибки остаются в stderr, код выхода ненулевой.
 
+`dm config list --from "examples/fullstack"` выводит исходный конфиг примера, не подставляя переменные.
+
 ## Архитектура
 
 Cargo workspace из 7 crate'ов с чёткими границами:
