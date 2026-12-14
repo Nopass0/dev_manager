@@ -49,6 +49,13 @@ The test starts its own disposable board. It verifies that focus stays in
 search, actions remain disabled while filtered, and reset/reload do not
 replay the move or reorder hidden cards.
 
+To compare two builds without touching a project, run
+`DM_BASELINE_BINARY=/path/to/baseline/dm DM_BINARY=/path/to/updated/dm node scripts/bench-kanban-browser.cjs`
+with Playwright/Chromium. The script alternates the two executables across fresh
+120- and 600-card boards and reports the browser timings for a complete DOM
+and a shared move button. It also checks one write, exact persisted card data and
+reload order. These timings are not frame rates or a hardware performance claim.
+
 `DM_BINARY=./target/debug/dm node scripts/test-kanban-late-focus.cjs` checks that a delayed move keeps focus on the same action on a different card. Its disposable board also verifies that the successful move is not replayed.
 
 `DM_BINARY=./target/debug/dm node scripts/test-kanban-edit-focus.cjs` checks Tab and Enter on Edit on the same moving card. Opening and cancelling Edit must not replay the saved move.
