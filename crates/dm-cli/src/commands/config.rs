@@ -6,6 +6,7 @@ use dm_core::config::{discover_config, load_config};
 use dm_core::{DmError, DmResult};
 use std::env;
 use std::io::{self, Write};
+use std::path::PathBuf;
 
 // Переэкспорт для удобства внутри файла.
 
@@ -13,21 +14,7 @@ use std::io::{self, Write};
 pub async fn run(args: ConfigArgs) -> DmResult<()> {
     match args.action {
         ConfigAction::Path { json, from } => {
-            let start = match from {
-                Some(dir) => {
-                    let dir = dir.canonicalize()?;
-                    if !dir.is_dir() {
-                        return Err(io::Error::new(
-                            io::ErrorKind::InvalidInput,
-                            "--from must name an existing directory",
-                        )
-                        .into());
-                    }
-                    dir
-                }
-                None => env::current_dir()?,
-            };
-            let path = discover_config(start)?;
+            let path = discover_from(from)?;
             if json {
                 let unicode = path.to_str().ok_or_else(|| {
                     io::Error::new(
@@ -51,8 +38,8 @@ pub async fn run(args: ConfigArgs) -> DmResult<()> {
             println!("{content}");
             Ok(())
         }
-        ConfigAction::Get { key, json } => {
-            let path = discover_config(&env::current_dir()?)?;
+        ConfigAction::Get { key, json, from } => {
+            let path = discover_from(from)?;
             let raw = std::fs::read_to_string(&path)?;
             if json {
                 let value = get_json_scalar(&raw, &key)?;
@@ -101,6 +88,23 @@ pub async fn run(args: ConfigArgs) -> DmResult<()> {
             Ok(())
         }
     }
+}
+
+/// Discover from an explicit existing directory, without changing process cwd.
+fn discover_from(from: Option<PathBuf>) -> DmResult<PathBuf> {
+    let start = match from {
+        Some(dir) => {
+            let dir = dir.canonicalize()?;
+            if !dir.is_dir() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput, "--from must name an existing directory",
+                ).into());
+            }
+            dir
+        }
+        None => env::current_dir()?,
+    };
+    discover_config(start)
 }
 
 /// Read only the explicitly selected raw YAML scalar, not inherited defaults.

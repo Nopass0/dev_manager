@@ -23,7 +23,7 @@ Run `dm config path --from "examples/fullstack" --json` from the repository root
 
 ## `dm config get --json`
 
-From a nested directory, run `dm config get services.api.path --json`.
+From a nested directory, run `dm config get services.api.path --json`. Use `--from DIR` to read the nearest project from a different existing directory without changing your working directory. A missing directory or a file fails without writing to stdout.
 It prints one JSON value (string, number, boolean, or `null`) from
 the nearest YAML file without expanding environment variables or
 applying defaults. A missing key, mapping, sequence, or number not
