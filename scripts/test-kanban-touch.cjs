@@ -71,12 +71,37 @@ async function run(url, cwd) {
     assert.equal(await page.locator('.dragging,.drop-before,.drop-end').count(), 0);
     assert.deepEqual(posts, []);
 
+    // Leaving the columns clears the marker; release must not commit the
+    // last valid anchor. Use actual viewport hit-testing of an empty gutter.
+    const outside = await page.evaluate(() => {
+      for (const y of [8, Math.floor(innerHeight / 2), innerHeight - 8]) {
+        for (const x of [2, innerWidth - 2]) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit && !hit.closest('.column')) return {x, y, id: 1};
+        }
+      }
+      return null;
+    });
+    assert.ok(outside, 'expected a real hit outside the board columns');
+    const boardFile = cwd && join(cwd, '.dm', 'board.json');
+    const beforeOutsideDrop = boardFile && await readFile(boardFile);
+    await act('touchStart', start);
+    await act('touchMove', before);
+    await page.locator('[data-id="t1"].drop-before').waitFor();
+    await act('touchMove', outside);
+    await page.locator('.drop-before,.drop-end').first().waitFor({state: 'hidden'});
+    await page.locator('.card.dragging').waitFor();
+    await act('touchEnd');
+    await page.locator('.card.dragging').waitFor({state: 'hidden'});
+    assert.deepEqual(posts, []);
+    await order('todo', ['Alpha', 'Beta']);
+    if (boardFile) assert.deepEqual(await readFile(boardFile), beforeOutsideDrop);
+
     // A second physical contact cancels an already visible insertion.
     // Release both contacts, then prove the cancelled gesture was not queued.
     await act('touchStart', start);
     await act('touchMove', before);
     await page.locator('[data-id="t1"].drop-before').waitFor();
-    const boardFile = cwd && join(cwd, '.dm', 'board.json');
     const beforeCancel = boardFile && await readFile(boardFile);
     const second = {x: before.x + 28, y: before.y + 24, id: 2};
     await act('touchStart', [before, second]);
@@ -133,7 +158,7 @@ async function run(url, cwd) {
     assert.deepEqual(posts, ['/api/move/t2/todo/t1', '/api/move/t1/doing/t3']);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     assert.deepEqual(errors, []);
-    console.log('PASS: mobile taps, touch and two-contact cancellation, exact intra/cross-column anchors, reload, native scrolling');
+    console.log('PASS: mobile taps, touch and two-contact cancellation, outside drop, exact intra/cross-column anchors, reload, native scrolling');
   } finally {
     await browser.close();
   }
