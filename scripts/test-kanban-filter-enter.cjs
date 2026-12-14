@@ -1,0 +1,53 @@
+const assert = require('node:assert/strict');
+const { readFile } = require('node:fs/promises');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const { withBoard } = require('./kanban-test-board.cjs');
+
+async function verify(url, cwd) {
+  const browser = await chromium.launch({headless: true, executablePath: process.env.DM_CHROMIUM_PATH || undefined});
+  try {
+    const page = await browser.newPage({viewport: {width: 390, height: 844}});
+    for (const name of ['First', 'Second']) {
+      assert.equal((await page.request.post(new URL('/api/add/' + name, url).href)).status(), 200);
+    }
+    const readBoard = () => readFile(path.join(cwd, '.dm', 'board.json'));
+    const before = await readBoard();
+    const writes = [], errors = [];
+    page.on('request', request => { if (request.method() === 'POST') writes.push(request.url()); });
+    page.on('pageerror', error => errors.push(error.message));
+
+    await page.goto(url.href);
+    const result = page.locator('.card:visible .edit-card').first();
+    await result.waitFor();
+    const search = page.getByRole('searchbox');
+    const priority = page.getByLabel('Приоритет', {exact: true});
+    const jump = page.locator('#board-jump-results');
+    const hasFocus = el => el.evaluate(node => node === document.activeElement);
+
+    await search.press('Enter');
+    assert.equal(await hasFocus(search), true);
+    assert.equal(await jump.isVisible(), false);
+
+    await priority.selectOption('0');
+    assert.equal(await search.inputValue(), '');
+    assert.equal(await jump.isEnabled(), true);
+    await search.press('Shift+Enter');
+    assert.equal(await hasFocus(search), true);
+    await search.press('Enter');
+    assert.equal(await hasFocus(result), true);
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.equal(await priority.inputValue(), '0');
+    if (process.env.DM_BOARD_FILTER_ENTER_SCREENSHOT) {
+      await page.screenshot({path: process.env.DM_BOARD_FILTER_ENTER_SCREENSHOT});
+    }
+    assert.deepEqual(await readBoard(), before);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+    console.log('PASS: priority-only Enter focuses first result; no dialog, writes, or reorder');
+  } finally {
+    await browser.close();
+  }
+}
+
+withBoard(process.env.DM_BINARY, verify).catch(error => { console.error(error); process.exitCode = 1; });

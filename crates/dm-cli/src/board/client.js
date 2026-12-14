@@ -572,7 +572,7 @@ search.addEventListener('keydown', event => {
     return;
   }
   if (event.key !== 'Enter' || event.repeat || event.altKey || event.ctrlKey ||
-      event.shiftKey || event.metaKey || !filterKey(search.value)) return;
+      event.shiftKey || event.metaKey) return;
   if (focusFirstResult()) event.preventDefault();
 });
 
