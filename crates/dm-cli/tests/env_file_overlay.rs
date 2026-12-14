@@ -59,3 +59,56 @@ fn env_sync_uses_reset_or_inherited_file_in_the_selected_overlay() {
         assert_eq!(fs::read_to_string(root.0.join(path)).unwrap(), content);
     }
 }
+
+#[test]
+fn explicit_default_in_a_child_config_never_falls_back_when_the_source_is_missing() {
+    let path = std::env::temp_dir().join(format!("dm env child {}", std::process::id()));
+    fs::create_dir(&path).expect("new isolated project");
+    let root = Fixture(path);
+    fs::create_dir(root.0.join("api")).unwrap();
+    let source = root.0.join(".env");
+    let target = root.0.join("api").join(".env");
+    for (path, text) in [
+        (
+            "base.yaml",
+            "version: 1\nenv_file: inherited.env\nservices:\n  api:\n    path: ./api\n    language: rust\n",
+        ),
+        ("dm.yaml", "extends: base.yaml\nenv_file: .env\n"),
+        ("inherited.env", "[api]\nMARKER=wrong_input\n"),
+        ("api/.env", "PRESERVE=fixture\r\n"),
+    ] {
+        fs::write(root.0.join(path), text).unwrap();
+    }
+    let sync = || {
+        Command::new(env!("CARGO_BIN_EXE_dm"))
+            .args(["env", "sync"])
+            .current_dir(&root.0)
+            .env_remove("DM_ENV")
+            .env("NO_COLOR", "1")
+            .output()
+            .expect("run the built binary")
+    };
+    let missing = sync();
+    assert!(missing.status.success(), "{missing:?}");
+    assert!(String::from_utf8_lossy(&missing.stdout).contains("нечего синхронизировать"));
+    assert!(!source.exists());
+    assert_eq!(fs::read(&target).unwrap(), b"PRESERVE=fixture\r\n");
+
+    let input = b"[api]\r\nMARKER=right_input\r\n";
+    fs::write(&source, input).unwrap();
+    let first = sync();
+    assert!(first.status.success(), "{first:?}");
+    let bytes = fs::read(&target).unwrap();
+    assert!(
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .any(|line| line == "MARKER=right_input")
+    );
+    assert!(sync().status.success());
+    assert_eq!(fs::read(&target).unwrap(), bytes);
+    assert_eq!(fs::read(&source).unwrap(), input);
+    assert_eq!(
+        fs::read(root.0.join("inherited.env")).unwrap(),
+        b"[api]\nMARKER=wrong_input\n"
+    );
+}
