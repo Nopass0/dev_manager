@@ -116,6 +116,8 @@ linter:
   duplicates: true
 ```
 
+For scripts, `dm config path --json` prints the nearest config's absolute path without reading its contents.
+
 The full schema and every option — in [docs/en/configuration.md](./docs/en/configuration.md).
 
 ---

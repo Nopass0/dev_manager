@@ -5,15 +5,30 @@ use crate::output::{print_system, println_styled, success_style};
 use dm_core::DmResult;
 use dm_core::config::{discover_config, load_config};
 use std::env;
+use std::io::{self, Write};
 
 // Переэкспорт для удобства внутри файла.
 
 /// Точка входа команды.
 pub async fn run(args: ConfigArgs) -> DmResult<()> {
     match args.action {
-        ConfigAction::Path => {
+        ConfigAction::Path { json } => {
             let path = discover_config(&env::current_dir()?)?;
-            println!("{}", path.display());
+            if json {
+                let unicode = path.to_str().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "configuration path is not UTF-8",
+                    )
+                })?;
+                writeln!(
+                    io::stdout().lock(),
+                    "{}",
+                    serde_json::json!({ "path": unicode })
+                )?;
+            } else {
+                println!("{}", path.display());
+            }
             Ok(())
         }
         ConfigAction::List => {

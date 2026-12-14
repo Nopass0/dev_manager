@@ -13,6 +13,11 @@ in the current directory and walks up; in one directory, `dm.yaml` takes
 precedence over `dm.yml`. It does not read the file, select an environment
 overlay, or validate the project. If no file is found, the command exits
 nonzero and prints nothing to stdout.
+For scripts, `dm config path --json` prints one JSON line:
+`{"path":"/absolute/project/dm.yaml"}`. Use a JSON parser to preserve
+spaces, backslashes and other escaped characters. A missing or non-UTF-8 path
+produces no JSON on stdout and exits nonzero; plain output is unchanged.
+
 
 ## `dm start [--no-watch] [--no-restart]`
 Starts every service in `order`/`delay_ms`. Logs are multiplexed into one

@@ -73,10 +73,12 @@ fn nearest_file_wins_before_testing_extension_precedence() {
 fn missing_config_is_nonzero_with_no_path_on_stdout() {
     let p = Project::new();
     fs::write(p.0.join("dm.fixture.yaml"), "fixture: overlay only").unwrap();
-    let result = p.run(&p.0, &["config", "path"]);
-    assert_eq!(result.status.code(), Some(1));
-    assert!(result.stdout.is_empty(), "{result:?}");
-    assert!(!result.stderr.is_empty());
+    for args in [&["config", "path"][..], &["config", "path", "--json"][..]] {
+        let result = p.run(&p.0, args);
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty(), "{result:?}");
+        assert!(!result.stderr.is_empty());
+    }
 }
 
 #[test]
@@ -100,4 +102,71 @@ fn help_and_bash_completion_list_path_and_reject_extra_arguments() {
     let extra = p.run(&p.0, &["config", "path", "ignored"]);
     assert_eq!(extra.status.code(), Some(2));
     assert!(extra.stdout.is_empty());
+}
+
+#[test]
+fn json_is_one_exact_path_and_never_config_or_overlay_contents() {
+    let p = Project::new();
+    let escaped = if cfg!(unix) {
+        "quote\"\nкаталог"
+    } else {
+        "путь с пробелом"
+    };
+    let root = p.0.join(escaped);
+    let child = root.join("service");
+    fs::create_dir_all(&child).unwrap();
+    let file = root.join("dm.yml");
+    fs::write(&file, "[unparseable synthetic content").unwrap();
+    fs::write(root.join("dm.fixture.yaml"), "synthetic: overlay").unwrap();
+    let result = p.run(&child, &["config", "path", "--json"]);
+    assert!(result.status.success(), "{result:?}");
+    assert!(result.stderr.is_empty(), "{result:?}");
+    let raw = std::str::from_utf8(&result.stdout).unwrap();
+    assert_eq!(raw.lines().count(), 1);
+    assert!(raw.ends_with('\n'));
+    let parsed: serde_json::Value = serde_json::from_str(raw).unwrap();
+    assert_eq!(parsed.as_object().unwrap().len(), 1);
+    let path = Path::new(parsed["path"].as_str().unwrap());
+    assert!(path.is_absolute());
+    assert_eq!(path.canonicalize().unwrap(), file.canonicalize().unwrap());
+}
+
+#[test]
+fn json_flag_is_scoped_to_path_and_listed_in_completion() {
+    let p = Project::new();
+    let help = p.run(&p.0, &["config", "path", "--help"]);
+    assert!(help.status.success(), "{help:?}");
+    assert!(String::from_utf8_lossy(&help.stdout).contains("--json"));
+    let completion = p.run(&p.0, &["completions", "bash"]);
+    assert!(completion.status.success(), "{completion:?}");
+    let bash = String::from_utf8(completion.stdout).unwrap();
+    assert!(
+        bash.split("dm__subcmd__config__subcmd__path)")
+            .nth(1)
+            .unwrap()
+            .split(";;")
+            .next()
+            .unwrap()
+            .contains("--json")
+    );
+    let wrong_action = p.run(&p.0, &["config", "list", "--json"]);
+    assert_eq!(wrong_action.status.code(), Some(2));
+    assert!(wrong_action.stdout.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn json_refuses_non_utf8_path_without_an_ambiguous_lossy_value() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let p = Project::new();
+    let root = p.0.join(std::ffi::OsStr::from_bytes(b"bad-\xff"));
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("dm.yaml"), "fixture: data").unwrap();
+    let plain = p.run(&root, &["config", "path"]);
+    assert!(plain.status.success(), "{plain:?}");
+    let json = p.run(&root, &["config", "path", "--json"]);
+    assert_eq!(json.status.code(), Some(1));
+    assert!(json.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&json.stderr).contains("configuration path is not UTF-8"));
 }

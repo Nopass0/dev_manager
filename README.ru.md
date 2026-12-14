@@ -261,7 +261,7 @@ linter:
 | `dm commit [target] "msg"` / `dm commit auto` / `dm push` / `dm git stash\|branch\|rebase` | Git-автоматизация |
 | `dm release <patch\|minor\|major>` | SemVer-bump + авто-CHANGELOG |
 | `dm test [svc]` / `dm deps audit\|outdated` | Тесты / аудит зависимостей |
-| `dm doctor` / `dm config path\|list\|get\|edit\|validate` | Диагностика / конфиг |
+| `dm doctor` / `dm config path [--json]\|list\|get\|edit\|validate` | Диагностика / конфиг |
 | `dm ping <svc>` / `dm url <svc>` / `dm open` / `dm ports` / `dm kill` / `dm exec` / `dm shell` | Проверки/процессы/команды |
 | `dm deploy <name>` / `dm env sync` / `dm cache clear` | Деплой / .env / кэши |
 | `dm completions <shell>` / `dm install` / `dm version` | Автодополнение / PATH / версия |
