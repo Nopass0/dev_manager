@@ -30,6 +30,14 @@ applying defaults. A missing key, mapping, sequence, or number not
 representable in JSON fails without stdout. Without `--json`, output
 and behavior are unchanged.
 
+## `dm config validate [--from DIR]`
+
+Check another existing project without changing your working directory:
+`dm config validate --from "examples/fullstack"`. This uses the same
+validation and output as `dm config validate` without the flag. If the
+directory is missing, a file is passed, or the selected configuration is
+invalid, the command exits nonzero without changing any files.
+
 ## `dm start [--no-watch] [--no-restart]`
 Starts every service in `order`/`delay_ms`. Logs are multiplexed into one
 console with colored prefixes. **Ctrl+C** cleanly stops the whole process tree.

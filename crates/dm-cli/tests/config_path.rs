@@ -229,3 +229,73 @@ fn invalid_from_does_not_fall_back_to_the_current_project() {
         assert!(String::from_utf8_lossy(&completions.stdout).contains("--from"));
     }
 }
+
+#[test]
+fn validate_checks_only_the_selected_project_and_does_not_write() {
+    let p = Project::new();
+    let nested = p.0.join("другой проект").join("service");
+    fs::create_dir_all(&nested).unwrap();
+    let target = nested.parent().unwrap().join("dm.yml");
+    let current = p.0.join("dm.yaml");
+    let valid = b"version: 1\r\nservices:\r\n  api:\r\n    path: ./api\r\n";
+    let invalid = b"version: 99\r\nservices: {}\r\n";
+    fs::write(&current, valid).unwrap();
+    fs::write(&target, invalid).unwrap();
+    let legacy = p.run(&p.0, &["config", "validate"]);
+    assert!(legacy.status.success(), "{legacy:?}");
+    let selected = p.run(
+        &p.0,
+        &["config", "validate", "--from", "другой проект/service"],
+    );
+    assert_eq!(selected.status.code(), Some(1), "{selected:?}");
+    assert!(selected.stdout.is_empty(), "{selected:?}");
+    assert!(!selected.stderr.is_empty());
+    assert_eq!(fs::read(&current).unwrap(), valid);
+    assert_eq!(fs::read(&target).unwrap(), invalid);
+    for bad in ["missing directory", "dm.yaml"] {
+        let result = p.run(&p.0, &["config", "validate", "--from", bad]);
+        assert_eq!(result.status.code(), Some(1), "{result:?}");
+        assert!(result.stdout.is_empty(), "{result:?}");
+    }
+
+    fs::write(&current, invalid).unwrap();
+    fs::write(&target, valid).unwrap();
+    let selected = p.run(
+        &p.0,
+        &["config", "validate", "--from", nested.to_str().unwrap()],
+    );
+    assert!(selected.status.success(), "{selected:?}");
+    assert_eq!(selected.stdout, legacy.stdout);
+    assert_eq!(fs::read(&current).unwrap(), invalid);
+    assert_eq!(fs::read(&target).unwrap(), valid);
+}
+
+#[test]
+fn validate_from_is_visible_in_help_and_shell_completions() {
+    let p = Project::new();
+    let help = p.run(&p.0, &["config", "validate", "--help"]);
+    assert!(help.status.success(), "{help:?}");
+    assert!(String::from_utf8_lossy(&help.stdout).contains("--from <DIR>"));
+    let bash = p.run(&p.0, &["completions", "bash"]);
+    assert!(bash.status.success(), "{bash:?}");
+    let bash = String::from_utf8(bash.stdout).unwrap();
+    let completion = bash
+        .split("dm__subcmd__config__subcmd__validate)")
+        .nth(1)
+        .unwrap()
+        .split(";;")
+        .next()
+        .unwrap();
+    assert!(completion.contains("--from"), "{completion}");
+    let powershell = p.run(&p.0, &["completions", "powershell"]);
+    assert!(powershell.status.success(), "{powershell:?}");
+    let powershell = String::from_utf8(powershell.stdout).unwrap();
+    let completion = powershell
+        .split("dm;config;validate")
+        .nth(1)
+        .unwrap()
+        .split("break")
+        .next()
+        .unwrap();
+    assert!(completion.contains("--from"), "{completion}");
+}

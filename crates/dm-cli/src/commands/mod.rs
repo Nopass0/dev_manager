@@ -273,7 +273,11 @@ pub enum ConfigAction {
     /// Открыть dm.yaml в редакторе ($EDITOR).
     Edit,
     /// Проверить корректность конфига.
-    Validate,
+    Validate {
+        /// Начать поиск из существующего каталога вместо текущего.
+        #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
+        from: Option<PathBuf>,
+    },
 }
 
 /// Аргументы `dm init`.

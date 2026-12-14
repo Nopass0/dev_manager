@@ -72,8 +72,8 @@ pub async fn run(args: ConfigArgs) -> DmResult<()> {
             }
             Ok(())
         }
-        ConfigAction::Validate => {
-            let path = discover_config(&env::current_dir()?)?;
+        ConfigAction::Validate { from } => {
+            let path = discover_from(from)?;
             let mut cfg = load_config(&path)?;
             cfg.validate()?;
             println_styled("✓ конфигурация корректна", success_style());
