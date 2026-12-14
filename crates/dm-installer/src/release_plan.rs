@@ -4,6 +4,7 @@
 //! nor downloads, extracts, installs or executes anything.
 
 const MAX_ASSETS: usize = 64;
+const MAX_RELEASES: usize = 64;
 const MANIFEST: &str = "dm-release-manifest.json";
 const SIGNATURE: &str = "dm-release-manifest.json.sig";
 pub(super) const MAX_MANIFEST_BYTES: u64 = 32 * 1024;
@@ -163,6 +164,74 @@ pub fn plan_manifest_review(
         expected_archive_name: target.archive(),
         expected_archive_size: archive_size,
     })
+}
+
+/// Why a bounded set of official release records cannot be reviewed.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LatestReviewError {
+    /// The running version is not a supported stable version.
+    InvalidInstalledVersion,
+    /// More than 64 records were provided. No partial page was used.
+    TooManyReleases,
+    /// More than one published record claimed the highest newer stable version.
+    AmbiguousLatest,
+    /// The highest version could not be reviewed. No lower version was substituted.
+    UnreviewableLatest(PlanError),
+}
+
+/// Plan the highest newer published stable release from at most 64 records.
+///
+/// Supply records from the official repository; ordering is not trusted, and
+/// drafts, prereleases and malformed stable tags are ignored. Returns
+/// `Ok(None)` if no newer stable release exists. Duplicate top versions and
+/// missing or invalid assets on the top release fail closed; an earlier
+/// version is never chosen as a fallback. This does not read network pages,
+/// verify a signature, or authorize installation.
+///
+/// ```
+/// use dm_installer::release_plan::{plan_latest_manifest_review, Target};
+/// assert_eq!(plan_latest_manifest_review("1.2.0", Target::WindowsX64, &[]), Ok(None));
+/// ```
+pub fn plan_latest_manifest_review(
+    installed: &str,
+    target: Target,
+    releases: &[ReleaseMetadata<'_>],
+) -> Result<Option<ManifestReview>, LatestReviewError> {
+    let installed_version =
+        StableVersion::parse(installed).ok_or(LatestReviewError::InvalidInstalledVersion)?;
+    if releases.len() > MAX_RELEASES {
+        return Err(LatestReviewError::TooManyReleases);
+    }
+
+    let mut latest: Option<(StableVersion, &ReleaseMetadata<'_>, bool)> = None;
+    for release in releases {
+        if release.draft
+            || release.prerelease
+            || !release.tag.starts_with('v')
+            || release.tag.len() > 64
+        {
+            continue;
+        }
+        let Some(version) = StableVersion::parse(release.tag) else {
+            continue;
+        };
+        if version <= installed_version {
+            continue;
+        }
+        match &mut latest {
+            Some((best, _, duplicate)) if *best == version => *duplicate = true,
+            Some((best, _, _)) if *best > version => (),
+            _ => latest = Some((version, release, false)),
+        }
+    }
+
+    match latest {
+        None => Ok(None),
+        Some((_, _, true)) => Err(LatestReviewError::AmbiguousLatest),
+        Some((_, release, false)) => plan_manifest_review(installed, target, release)
+            .map(Some)
+            .map_err(LatestReviewError::UnreviewableLatest),
+    }
 }
 
 #[cfg(test)]

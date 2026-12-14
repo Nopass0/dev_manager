@@ -162,3 +162,109 @@ fn linux_gnu_release_does_not_fall_back_to_a_legacy_musl_caption() {
     let v = review("v1.2.0", Target::LinuxGnuX64, &item).unwrap();
     assert_eq!(v.expected_archive_name, expected);
 }
+
+fn record<'a>(tag: &'a str, assets: &'a [ReleaseAsset<'a>]) -> ReleaseMetadata<'a> {
+    ReleaseMetadata {
+        tag,
+        assets,
+        draft: false,
+        prerelease: false,
+    }
+}
+
+#[test]
+fn latest_official_release_is_numeric_and_order_independent() {
+    let assets = assets();
+    let mut releases = [
+        record("v1.9.99", &assets),
+        record("v1.10.0", &assets),
+        record("v1.01.0", &assets),
+        record("v4.0.0-rc.2", &assets),
+        ReleaseMetadata {
+            draft: true,
+            ..record("v8.0.0", &assets)
+        },
+        ReleaseMetadata {
+            prerelease: true,
+            ..record("v9.0.0", &assets)
+        },
+        record("v1.0.0", &assets),
+    ];
+    let expected = review("v1.10.0", Target::WindowsX64, &assets).unwrap();
+    for _ in 0..releases.len() {
+        assert_eq!(
+            plan_latest_manifest_review("1.1.0", Target::WindowsX64, &releases)
+                .unwrap()
+                .as_ref(),
+            Some(&expected)
+        );
+        releases.rotate_left(1);
+    }
+    assert_eq!(
+        plan_latest_manifest_review("1.10.0", Target::WindowsX64, &releases),
+        Ok(None)
+    );
+}
+
+#[test]
+fn highest_incomplete_or_ambiguous_release_never_falls_back() {
+    let assets = assets();
+    let records = [record("v1.5.0", &assets), record("v1.6.0", &assets[..2])];
+    assert_eq!(
+        plan_latest_manifest_review("1.1.0", Target::WindowsX64, &records),
+        Err(LatestReviewError::UnreviewableLatest(
+            PlanError::MissingOrInvalidAsset(SIGNATURE)
+        ))
+    );
+    for records in [
+        [
+            record("v1.6.0", &assets),
+            record("v1.5.0", &assets),
+            record("v1.6.0", &assets[..2]),
+        ],
+        [
+            record("v1.6.0", &assets[..2]),
+            record("v1.6.0", &assets),
+            record("v1.5.0", &assets),
+        ],
+    ] {
+        assert_eq!(
+            plan_latest_manifest_review("1.1.0", Target::WindowsX64, &records),
+            Err(LatestReviewError::AmbiguousLatest)
+        );
+    }
+    let records = [
+        record("v1.5.0", &assets),
+        record("v1.5.0", &assets),
+        record("v1.6.0", &assets),
+    ];
+    assert_eq!(
+        plan_latest_manifest_review("1.1.0", Target::WindowsX64, &records)
+            .unwrap()
+            .unwrap()
+            .tag,
+        "v1.6.0"
+    );
+}
+
+#[test]
+fn latest_review_rejects_oversized_input_without_using_its_prefix() {
+    let assets = assets();
+    let records: Vec<_> = (0..MAX_RELEASES)
+        .map(|_| record("v1.0.0", &assets))
+        .collect();
+    assert_eq!(
+        plan_latest_manifest_review("1.1.0", Target::WindowsX64, &records),
+        Ok(None)
+    );
+    let mut records = records;
+    records.insert(0, record("v1.5.0", &assets));
+    assert_eq!(
+        plan_latest_manifest_review("1.1.0", Target::WindowsX64, &records),
+        Err(LatestReviewError::TooManyReleases)
+    );
+    assert_eq!(
+        plan_latest_manifest_review("v1.1.0-dev", Target::WindowsX64, &[]),
+        Err(LatestReviewError::InvalidInstalledVersion)
+    );
+}

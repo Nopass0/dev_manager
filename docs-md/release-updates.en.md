@@ -16,6 +16,12 @@ against glibc. It is not a musl-compatible artifact. Before publishing a
 Linux archive, verify that its ABI, name and signature agree. The updater
 does not fall back to a different ABI.
 
+The offline list planner considers up to 64 official release records and
+selects the highest newer stable version regardless of their order. If that
+version lacks a required asset or appears twice, it returns no review plan
+rather than falling back to an intermediate version. It makes no requests
+to GitHub and does not activate the updater.
+
 ## GNU/Linux archive runtime dependencies
 
 The archive contains `dm`, not its system libraries. The tested x86-64 build

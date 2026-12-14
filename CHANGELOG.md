@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- Офлайн-планировщик проверяет самый новый стабильный релиз, не подставляя старый при неполном наборе файлов. / Offline review selects the newest stable release without falling back when its assets are incomplete.
+
 - Упаковка GNU/Linux фиксирует метаданные и отказывается заменять готовый архив. / GNU/Linux release packaging is reproducible for the same binary and never overwrites an existing archive.
 
 - CI: Lua-проверка Windows ZIP использует один контрольный процесс с точными stdout/stderr и отдельной диагностикой кода выхода. / The Windows ZIP Lua smoke uses one deterministic child and reports exit and stream mismatches separately.
