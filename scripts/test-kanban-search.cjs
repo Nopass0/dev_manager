@@ -30,6 +30,8 @@ async function run() {
     await page.waitForFunction(size => document.querySelectorAll('.card').length === size, size);
 
     const search = page.getByRole('searchbox', {name: 'Поиск по названиям'});
+    const jump = page.locator('#board-jump-results');
+    assert.equal(await jump.isVisible(), false);
     const visible = page.locator('.card:visible .title');
     const counts = page.locator('.column-count');
     assert.deepEqual(await counts.allTextContents(), countsBefore);
@@ -78,10 +80,18 @@ async function run() {
     assert.equal(await page.locator('dialog[open]').count(), 0);
     assert.deepEqual(await read(), seeded);
 
+    assert.equal(await jump.isEnabled(), true);
+    await jump.click();
+    assert.equal(await focusedEdit.evaluate(node => node === document.activeElement), true);
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.deepEqual(await read(), seeded);
+
     await search.fill('несуществующая');
     await search.press('Enter');
     assert.equal(await search.evaluate(node => node === document.activeElement), true);
     assert.equal(await visible.count(), 0);
+    assert.equal(await jump.isVisible(), true);
+    assert.equal(await jump.isDisabled(), true);
     assert.equal(await emptyHint('todo').textContent(), 'Нет совпадений в этой колонке.');
     assert.equal(await emptyHint('doing').textContent(), 'Нет совпадений в этой колонке.');
     assert.equal(await emptyHint('done').textContent(), 'В колонке пока нет карточек.');
@@ -96,6 +106,15 @@ async function run() {
     assert.deepEqual(await counts.allTextContents(), countsBefore);
     assert.equal(await page.locator('.card[draggable=true]').count(), size);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+
+    assert.equal(await jump.isVisible(), false);
+    const priority = page.getByLabel('Приоритет', {exact: true});
+    await priority.selectOption('0');
+    assert.equal(await jump.isEnabled(), true);
+    await jump.click();
+    assert.equal(await focusedEdit.evaluate(node => node === document.activeElement), true);
+    assert.equal(await visible.count(), size);
+    assert.deepEqual(await read(), seeded);
 
     await page.reload();
     await page.waitForFunction(size => document.querySelectorAll('.card').length === size, size);

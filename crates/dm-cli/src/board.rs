@@ -386,6 +386,7 @@ fn render_html() -> String {
     <button id="board-clear-filters" type="button" disabled>Сбросить фильтры</button>
   </div>
   <p id="board-search-status" role="status" aria-live="polite"></p>
+  <button id="board-jump-results" type="button" hidden disabled>К первой найденной карточке</button>
 </div>
 <p id="message" role="status" aria-live="polite"></p>
 <button id="board-refresh" type="button" hidden>Обновить доску</button>

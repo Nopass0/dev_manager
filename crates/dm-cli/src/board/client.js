@@ -8,6 +8,7 @@ const searchStatus = document.getElementById('board-search-status');
 const tagFilter = document.getElementById('board-tag');
 const priorityFilter = document.getElementById('board-priority');
 const clearFilters = document.getElementById('board-clear-filters');
+const jumpResults = document.getElementById('board-jump-results');
 const cardRows = new Map();
 const columnSnapshots = new Map();
 const addForm = document.getElementById('board-add');
@@ -136,6 +137,10 @@ function filterCards() {
     ? `Найдено: ${totalShown} из ${tasks.length}. Сбросьте поиск и фильтр, чтобы перемещать или удалять карточки.`
     : '';
   if (searchStatus.textContent !== status) searchStatus.textContent = status;
+  const hideJump = !loaded || !filtering;
+  const disableJump = hideJump || totalShown === 0;
+  if (jumpResults.hidden !== hideJump) jumpResults.hidden = hideJump;
+  if (jumpResults.disabled !== disableJump) jumpResults.disabled = disableJump;
 }
 
 function render() {
@@ -549,6 +554,15 @@ clearFilters.addEventListener('click', () => {
   onFilterChanged();
   search.focus();
 });
+function focusFirstResult() {
+  if (!filtering || dragged || touchDrag || document.querySelector('dialog[open]')) return false;
+  // Read current rows: a refresh can replace their actual nodes.
+  const first = document.querySelector('.card:not([hidden]) .edit-card:not(:disabled)');
+  if (!first) return false;
+  first.focus();
+  return true;
+}
+jumpResults.addEventListener('click', focusFirstResult);
 search.addEventListener('keydown', event => {
   if (event.isComposing || event.defaultPrevented) return;
   if (event.key === 'Escape' && search.value) {
@@ -558,12 +572,8 @@ search.addEventListener('keydown', event => {
     return;
   }
   if (event.key !== 'Enter' || event.repeat || event.altKey || event.ctrlKey ||
-      event.shiftKey || event.metaKey || !filterKey(search.value) || dragged || touchDrag) return;
-  // Move focus only. Enter from the resulting Edit button opens the dialog.
-  const first = document.querySelector('.card:not([hidden]) .edit-card:not(:disabled)');
-  if (!first) return;
-  event.preventDefault();
-  first.focus();
+      event.shiftKey || event.metaKey || !filterKey(search.value)) return;
+  if (focusFirstResult()) event.preventDefault();
 });
 
 // Focus only; never clear a filter or send a board write.
