@@ -1,12 +1,13 @@
 // Playwright must point at an empty, disposable "dm board" on loopback.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
+const { readFile } = require('node:fs/promises');
+const { join } = require('node:path');
+const { withBoard } = require('./kanban-test-board.cjs');
 
-const url = new URL(process.env.DM_BOARD_TEST_URL || 'http://127.0.0.1:19117/');
-assert.equal(url.protocol, 'http:');
-assert.equal(url.hostname, '127.0.0.1');
-
-async function run() {
+async function run(url, cwd) {
+  assert.equal(url.protocol, 'http:');
+  assert.equal(url.hostname, '127.0.0.1');
   const browser = await chromium.launch({headless: true, executablePath: process.env.DM_CHROMIUM_PATH});
   try {
     const context = await browser.newContext({hasTouch: true, isMobile: true,
@@ -36,7 +37,9 @@ async function run() {
     };
     const point = (x, y) => ({x: Math.round(x), y: Math.round(y), id: 1});
     const center = box => point(box.x + box.width / 2, box.y + box.height / 2);
-    const act = (type, p) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: p ? [p] : []});
+    const act = (type, contacts) => cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: Array.isArray(contacts) ? contacts : contacts ? [contacts] : [],
+    });
     async function order(status, expected) {
       await page.waitForFunction(([status, expected]) =>
         JSON.stringify([...document.querySelectorAll('#' + status + ' .title')].map(n => n.textContent))
@@ -67,6 +70,21 @@ async function run() {
     await act('touchCancel');
     assert.equal(await page.locator('.dragging,.drop-before,.drop-end').count(), 0);
     assert.deepEqual(posts, []);
+
+    // A second physical contact cancels an already visible insertion.
+    // Release both contacts, then prove the cancelled gesture was not queued.
+    await act('touchStart', start);
+    await act('touchMove', before);
+    await page.locator('[data-id="t1"].drop-before').waitFor();
+    const boardFile = cwd && join(cwd, '.dm', 'board.json');
+    const beforeCancel = boardFile && await readFile(boardFile);
+    const second = {x: before.x + 28, y: before.y + 24, id: 2};
+    await act('touchStart', [before, second]);
+    await page.locator('.dragging,.drop-before,.drop-end').first().waitFor({state: 'hidden'});
+    await act('touchEnd');
+    assert.deepEqual(posts, []);
+    await order('todo', ['Alpha', 'Beta']);
+    if (boardFile) assert.deepEqual(await readFile(boardFile), beforeCancel);
 
     await act('touchStart', start);
     await act('touchMove', before);
@@ -115,13 +133,16 @@ async function run() {
     assert.deepEqual(posts, ['/api/move/t2/todo/t1', '/api/move/t1/doing/t3']);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     assert.deepEqual(errors, []);
-    console.log('PASS: mobile taps, touch cancellation, exact intra/cross-column anchors, reload, native scrolling');
+    console.log('PASS: mobile taps, touch and two-contact cancellation, exact intra/cross-column anchors, reload, native scrolling');
   } finally {
     await browser.close();
   }
 }
 
-run().catch(error => {
+const proof = process.env.DM_BINARY
+  ? withBoard(process.env.DM_BINARY, run)
+  : run(new URL(process.env.DM_BOARD_TEST_URL || 'http://127.0.0.1:19117/'));
+proof.catch(error => {
   console.error(error);
   process.exitCode = 1;
 });
