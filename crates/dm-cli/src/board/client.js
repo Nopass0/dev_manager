@@ -468,14 +468,23 @@ async function mutate(path, focusId, onConflict) {
   try {
     const response = await fetch(path, {method: 'POST'});
     if (!response.ok) {
-      if (response.status === 409) {
-        // Obtain current state without retrying a write the user chose against old data.
+      const missingMove = response.status === 404 && path.startsWith('/api/move/');
+      if (response.status === 409 || missingMove) {
+        // Refresh stale cards or positions without replaying the rejected write.
         try {
           await load(focusId);
           if (onConflict) onConflict();
-          message.textContent = 'Позиция уже изменилась. Доска обновлена. Выберите место заново.';
+          if (!missingMove) {
+            message.textContent = 'Позиция уже изменилась. Доска обновлена. Выберите место заново.';
+          } else {
+            message.textContent = tasks.some(task => task.id === focusId)
+              ? 'Карточку не удалось переместить. Доска обновлена.'
+              : 'Карточка уже удалена. Доска обновлена.';
+          }
         } catch {
-          message.textContent = 'Позиция уже изменилась, но доска не обновилась. Перезагрузите страницу.';
+          message.textContent = missingMove
+            ? 'Карточку не удалось переместить и доска не обновилась. Перезагрузите страницу.'
+            : 'Позиция уже изменилась, но доска не обновилась. Перезагрузите страницу.';
         }
       } else {
         message.textContent = 'Изменение не сохранено. Доска оставлена без изменений.';
