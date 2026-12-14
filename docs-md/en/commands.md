@@ -6,6 +6,46 @@
 Creates `dm.yaml` in the current directory from the built-in template. Skips if
 the file already exists.
 
+## `dm config path`
+From a nested service directory, run `dm config path` to see which project
+file Dev Manager found. It prints only the absolute path. The search starts
+in the current directory and walks up; in one directory, `dm.yaml` takes
+precedence over `dm.yml`. It does not read the file, select an environment
+overlay, or validate the project. If no file is found, the command exits
+nonzero and prints nothing to stdout.
+For scripts, `dm config path --json` prints one JSON line:
+`{"path":"/absolute/project/dm.yaml"}`. Use a JSON parser to preserve
+spaces, backslashes and other escaped characters. A missing or non-UTF-8 path
+produces no JSON on stdout and exits nonzero; plain output is unchanged.
+
+
+Run `dm config path --from "examples/fullstack" --json` from the repository root to start the search in that example. Relative directories are resolved from your current directory. A missing path or a file passed as `--from` fails without writing to stdout.
+
+## `dm config list [--from DIR]`
+
+`dm config list --from "examples/fullstack"` prints the nearest raw YAML
+file from that directory. It does not parse the YAML, expand variables,
+read overlays, or change your working directory. Without the flag, search
+starts in the current directory as before. A missing directory or file passed
+as `--from` returns an error without writing to stdout.
+
+## `dm config get --json`
+
+From a nested directory, run `dm config get services.api.path --json`. Use `--from DIR` to read the nearest project from a different existing directory without changing your working directory. A missing directory or a file fails without writing to stdout.
+It prints one JSON value (string, number, boolean, or `null`) from
+the nearest YAML file without expanding environment variables or
+applying defaults. A missing key, mapping, sequence, or number not
+representable in JSON fails without stdout. Without `--json`, output
+and behavior are unchanged.
+
+## `dm config validate [--from DIR]`
+
+Check another existing project without changing your working directory:
+`dm config validate --from "examples/fullstack"`. This uses the same
+validation and output as `dm config validate` without the flag. If the
+directory is missing, a file is passed, or the selected configuration is
+invalid, the command exits nonzero without changing any files.
+
 ## `dm start [--no-watch] [--no-restart]`
 Starts every service in `order`/`delay_ms`. Logs are multiplexed into one
 console with colored prefixes. **Ctrl+C** cleanly stops the whole process tree.

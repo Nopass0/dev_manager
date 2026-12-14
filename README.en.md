@@ -116,9 +116,17 @@ linter:
   duplicates: true
 ```
 
+For scripts, `dm config path --json` prints the nearest config's absolute path without reading its contents.
+To inspect a different directory without changing your current directory, run
+`dm config path --from "examples/fullstack" --json`.
+
 The full schema and every option — in [docs/en/configuration.md](./docs/en/configuration.md).
 
 ---
+
+For CI, `dm config validate --quiet --from "examples/fullstack"` stays silent on success; validation errors still go to stderr and return a nonzero exit code.
+
+Use `dm config list --from "examples/fullstack"` to read that project’s raw config without expanding variables.
 
 ## Commands
 

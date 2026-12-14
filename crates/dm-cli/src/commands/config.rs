@@ -1,26 +1,50 @@
-//! `dm config list|get|edit|validate` — управление dm.yaml из CLI.
+//! `dm config path|list|get|edit|validate` — управление dm.yaml из CLI.
 
 use crate::commands::{ConfigAction, ConfigArgs};
 use crate::output::{print_system, println_styled, success_style};
-use dm_core::DmResult;
 use dm_core::config::{discover_config, load_config};
+use dm_core::{DmError, DmResult};
 use std::env;
+use std::io::{self, Write};
+use std::path::PathBuf;
 
 // Переэкспорт для удобства внутри файла.
 
 /// Точка входа команды.
 pub async fn run(args: ConfigArgs) -> DmResult<()> {
     match args.action {
-        ConfigAction::List => {
-            let path = discover_config(&env::current_dir()?)?;
+        ConfigAction::Path { json, from } => {
+            let path = discover_from(from)?;
+            if json {
+                let unicode = path.to_str().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "configuration path is not UTF-8",
+                    )
+                })?;
+                writeln!(
+                    io::stdout().lock(),
+                    "{}",
+                    serde_json::json!({ "path": unicode })
+                )?;
+            } else {
+                println!("{}", path.display());
+            }
+            Ok(())
+        }
+        ConfigAction::List { from } => {
+            let path = discover_from(from)?;
             let content = std::fs::read_to_string(&path)?;
             println!("{content}");
             Ok(())
         }
-        ConfigAction::Get { key } => {
-            let path = discover_config(&env::current_dir()?)?;
+        ConfigAction::Get { key, json, from } => {
+            let path = discover_from(from)?;
             let raw = std::fs::read_to_string(&path)?;
-            if let Some(value) = get_yaml_value(&raw, &key) {
+            if json {
+                let value = get_json_scalar(&raw, &key)?;
+                writeln!(io::stdout().lock(), "{value}")?;
+            } else if let Some(value) = get_yaml_value(&raw, &key) {
                 println_styled(&value, success_style());
             } else {
                 print_system(&format!("ключ '{key}' не найден."));
@@ -48,10 +72,13 @@ pub async fn run(args: ConfigArgs) -> DmResult<()> {
             }
             Ok(())
         }
-        ConfigAction::Validate => {
-            let path = discover_config(&env::current_dir()?)?;
+        ConfigAction::Validate { from, quiet } => {
+            let path = discover_from(from)?;
             let mut cfg = load_config(&path)?;
             cfg.validate()?;
+            if quiet {
+                return Ok(());
+            }
             println_styled("✓ конфигурация корректна", success_style());
             println_styled(
                 &format!("  сервисов: {}", cfg.services.len()),
@@ -63,6 +90,66 @@ pub async fn run(args: ConfigArgs) -> DmResult<()> {
             );
             Ok(())
         }
+    }
+}
+
+/// Discover from an explicit existing directory, without changing process cwd.
+fn discover_from(from: Option<PathBuf>) -> DmResult<PathBuf> {
+    let start = match from {
+        Some(dir) => {
+            let dir = dir.canonicalize()?;
+            if !dir.is_dir() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "--from must name an existing directory",
+                )
+                .into());
+            }
+            dir
+        }
+        None => env::current_dir()?,
+    };
+    discover_config(start)
+}
+
+/// Read only the explicitly selected raw YAML scalar, not inherited defaults.
+fn get_json_scalar(raw: &str, key: &str) -> DmResult<serde_json::Value> {
+    let parts: Vec<_> = key.split('.').collect();
+    if parts.iter().any(|part| part.is_empty())
+        || !matches!(parts.as_slice(), [_] | ["services", _, _])
+    {
+        return Err(DmError::invalid_config(
+            "ожидается ключ или services.ИМЯ.ПОЛЕ",
+        ));
+    }
+    // Do not echo YAML parser snippets: they may include unrelated values.
+    let yaml: serde_yaml::Value = serde_yaml::from_str(raw)
+        .map_err(|_| DmError::invalid_config("не удалось разобрать YAML в config get --json"))?;
+    let mut selected = &yaml;
+    for part in parts {
+        selected = selected
+            .as_mapping()
+            .and_then(|mapping| mapping.get(serde_yaml::Value::String(part.into())))
+            .ok_or_else(|| DmError::invalid_config("запрошенный ключ не найден"))?;
+    }
+    match selected {
+        serde_yaml::Value::Null => Ok(serde_json::Value::Null),
+        serde_yaml::Value::Bool(value) => Ok((*value).into()),
+        serde_yaml::Value::String(value) => Ok(value.clone().into()),
+        serde_yaml::Value::Number(number) => {
+            let converted = if let Some(value) = number.as_i64() {
+                Some(value.into())
+            } else if let Some(value) = number.as_u64() {
+                Some(value.into())
+            } else {
+                number
+                    .as_f64()
+                    .and_then(serde_json::Number::from_f64)
+                    .map(serde_json::Value::Number)
+            };
+            converted.ok_or_else(|| DmError::invalid_config("число не представимо в JSON"))
+        }
+        _ => Err(DmError::invalid_config("ожидается скалярное значение YAML")),
     }
 }
 

@@ -248,14 +248,43 @@ pub struct ConfigArgs {
 /// Подкоманды `dm config`.
 #[derive(Debug, Clone, clap::Subcommand)]
 pub enum ConfigAction {
-    /// Показать весь dm.yaml.
-    List,
+    /// Напечатать путь к найденному dm.yaml или dm.yml без чтения файла.
+    Path {
+        /// Вернуть одну строку JSON с полем path.
+        #[arg(long)]
+        json: bool,
+        /// Начать поиск из существующего каталога вместо текущего.
+        #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
+        from: Option<PathBuf>,
+    },
+    /// Показать содержимое найденного dm.yaml или dm.yml без подстановок.
+    List {
+        /// Начать поиск из существующего каталога вместо текущего.
+        #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
+        from: Option<PathBuf>,
+    },
     /// Получить значение по dotted-key пути: `services.api.path`.
-    Get { key: String },
+    Get {
+        /// Ключ верхнего уровня или services.ИМЯ.ПОЛЕ.
+        key: String,
+        /// Вывести ровно одно типизированное JSON-значение, без подстановки окружения.
+        #[arg(long)]
+        json: bool,
+        /// Начать поиск из существующего каталога вместо текущего.
+        #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
+        from: Option<PathBuf>,
+    },
     /// Открыть dm.yaml в редакторе ($EDITOR).
     Edit,
     /// Проверить корректность конфига.
-    Validate,
+    Validate {
+        /// Не печатать отчёт при успехе; ошибки и код выхода не меняются.
+        #[arg(long, short)]
+        quiet: bool,
+        /// Начать поиск из существующего каталога вместо текущего.
+        #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
+        from: Option<PathBuf>,
+    },
 }
 
 /// Аргументы `dm init`.
