@@ -139,8 +139,11 @@ fn checks_a_trusted_windows_ci_archive_without_running_it() {
             .open(&existing)
             .unwrap();
         assert_eq!(
-            std::fs::OpenOptions::new().write(true).open(&existing)
-                .unwrap_err().raw_os_error(),
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&existing)
+                .unwrap_err()
+                .raw_os_error(),
             Some(32) // ERROR_SHARING_VIOLATION
         );
         existing_handle
