@@ -132,6 +132,10 @@ The Windows pilot can copy an already inspected image into an anonymous temporar
 
 For the optional offline CI-fixture test, point `DM_CI_WINDOWS_ARCHIVE` at the original inner ZIP and set `DM_CI_WINDOWS_EXE_SHA256` to the expected digest for its `dm.exe`. Run `cargo test --locked -p dm-installer checks_a_trusted_windows_ci_archive_without_running_it -- --ignored`. The fixture is staged and rechecked but never launched.
 
+The test places an existing file named `dm.exe` in disposable scratch.
+On Windows it holds that file open without write or delete sharing.
+The temporary copy is verified and removed without changing the existing file.
+
 The pilot also accepts an existing private scratch directory explicitly selected
 by the caller. It refuses relative paths, files and a linked final component.
 It does not install, replace, roll back, or update PATH. The caller must own

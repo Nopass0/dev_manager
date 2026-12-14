@@ -124,9 +124,38 @@ fn checks_a_trusted_windows_ci_archive_without_running_it() {
     assert_eq!(digest, exe_sha);
     let image_len = image.bytes().len() as u64;
     let scratch = tempfile::tempdir().unwrap();
+    let existing = scratch.path().join("dm.exe");
+    let existing_bytes = b"sentinel: existing file, not an executable";
+    std::fs::write(&existing, existing_bytes).unwrap();
+
+    // On Windows, enforce a genuine share conflict on the named file.
+    // This is only a disposable sentinel in scratch, never an install path.
+    #[cfg(windows)]
+    let existing_handle = {
+        use std::os::windows::fs::OpenOptionsExt;
+        let existing_handle = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0x1) // FILE_SHARE_READ: no write or delete sharing.
+            .open(&existing)
+            .unwrap();
+        assert_eq!(
+            std::fs::OpenOptions::new().write(true).open(&existing)
+                .unwrap_err().raw_os_error(),
+            Some(32) // ERROR_SHARING_VIOLATION
+        );
+        existing_handle
+    };
+    #[cfg(not(windows))]
+    let existing_handle = std::fs::File::open(&existing).unwrap();
+
     let mut staged = image.stage_in(scratch.path()).unwrap();
     assert_eq!(staged.image_len(), image_len);
     staged.verify_contents().unwrap();
+    assert_eq!(std::fs::read(&existing).unwrap(), existing_bytes);
+    drop(staged);
+    assert_eq!(std::fs::read_dir(scratch.path()).unwrap().count(), 1);
+    drop(existing_handle);
+    assert_eq!(std::fs::read(&existing).unwrap(), existing_bytes);
 }
 
 #[test]
