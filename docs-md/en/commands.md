@@ -100,7 +100,7 @@ If the change was saved but the board could not show fresh data, choose **Refres
 
 ![Actual local board: card editor in Chromium at 390 px](../../assets/kanban-card-edit-mobile.webp)
 
-**Clear filters** clears the title query and label together, then focuses the search box. It leaves the draft title and saved board alone. Escape in the search box clears only the title query. Ctrl+Shift+F focuses board search without clearing filters; it does not take focus from a text field or a dialog.
+**Clear filters** clears the title query and label together, then focuses the search box. It leaves the draft title and saved board alone. Escape in the search box clears only the title query. Enter with a nonempty query focuses Edit on the first visible match without opening it or saving anything. With no matches, focus stays in search. Ctrl+Shift+F focuses board search without clearing filters; it does not take focus from a text field or a dialog.
 
 [Chromium capture at 390 px: Clear filters is available on mobile](../../assets/kanban-clear-filters-mobile.webp).
 

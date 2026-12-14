@@ -550,11 +550,20 @@ clearFilters.addEventListener('click', () => {
   search.focus();
 });
 search.addEventListener('keydown', event => {
+  if (event.isComposing || event.defaultPrevented) return;
   if (event.key === 'Escape' && search.value) {
     event.preventDefault();
     search.value = '';
     onFilterChanged();
+    return;
   }
+  if (event.key !== 'Enter' || event.repeat || event.altKey || event.ctrlKey ||
+      event.shiftKey || event.metaKey || !filterKey(search.value) || dragged || touchDrag) return;
+  // Move focus only. Enter from the resulting Edit button opens the dialog.
+  const first = document.querySelector('.card:not([hidden]) .edit-card:not(:disabled)');
+  if (!first) return;
+  event.preventDefault();
+  first.focus();
 });
 
 // Focus only; never clear a filter or send a board write.

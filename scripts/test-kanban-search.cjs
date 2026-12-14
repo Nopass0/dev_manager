@@ -71,7 +71,16 @@ async function run() {
     assert.deepEqual(equivalent, {mutations: 0, sameCards: true, sameVisible: true, searchHasFocus: true});
     assert.deepEqual(await read(), seeded);
 
+    // Enter goes to the first visible card without opening its editor or changing the file.
+    await search.press('Enter');
+    const focusedEdit = page.locator('.card:visible .edit-card').first();
+    assert.equal(await focusedEdit.evaluate(node => node === document.activeElement), true);
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.deepEqual(await read(), seeded);
+
     await search.fill('несуществующая');
+    await search.press('Enter');
+    assert.equal(await search.evaluate(node => node === document.activeElement), true);
     assert.equal(await visible.count(), 0);
     assert.equal(await emptyHint('todo').textContent(), 'Нет совпадений в этой колонке.');
     assert.equal(await emptyHint('doing').textContent(), 'Нет совпадений в этой колонке.');
