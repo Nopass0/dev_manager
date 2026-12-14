@@ -43,6 +43,12 @@ On desktop, drag a card before another card or to the end of a column. The inser
 
 Run `DM_BINARY=./target/debug/dm node scripts/test-kanban-slow-move.cjs` to verify search focus and text through one saved move and a delayed refresh. In PowerShell, set `$env:DM_BINARY` to `dm.exe` first. The test starts a disposable board.
 
+Run `DM_BINARY=./target/debug/dm node scripts/test-kanban-filter-during-move.cjs`
+to check search, tag and priority filters together during one delayed move.
+The test starts its own disposable board. It verifies that focus stays in
+search, actions remain disabled while filtered, and reset/reload do not
+replay the move or reorder hidden cards.
+
 `DM_BINARY=./target/debug/dm node scripts/test-kanban-late-focus.cjs` checks that a delayed move keeps focus on the same action on a different card. Its disposable board also verifies that the successful move is not replayed.
 
 `DM_BINARY=./target/debug/dm node scripts/test-kanban-edit-focus.cjs` checks Tab and Enter on Edit on the same moving card. Opening and cancelling Edit must not replay the saved move.
