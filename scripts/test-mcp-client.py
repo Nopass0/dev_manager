@@ -551,25 +551,30 @@ async def check_independent_snapshots(binary: Path, root: Path, env: dict[str, s
     a, b = first / source_id, second / source_id
     for path in (a, b):
         path.parent.mkdir(parents=True)
-    a_initial = "ровно alpha\r\nalpha again\r\n".encode("utf-8")
+    first_line = "ровно 🔧e\u0301 alpha"
+    a_initial = (first_line + "\r\nalpha again\r\n").encode("utf-8")
     a_edited = "new snapshot\n".encode("utf-8")
     b_initial = "отдельно\r\nпункт beta\r\nbeta\r\n".encode("utf-8")
     a.write_bytes(a_initial)
     b.write_bytes(b_initial)
 
-    async def start(stack: AsyncExitStack, project: Path, lines: str) -> ClientSession:
+    async def start(stack: AsyncExitStack, project: Path, lines: str,
+                    *, excerpts: bool = False) -> ClientSession:
         params = StdioServerParameters(
             command=str(binary),
             args=["mcp", "serve", "--workspace", str(project), "--source", source_id,
-                  "--marker", f"entry:{source_id}:{lines}"],
+                  "--marker", f"entry:{source_id}:{lines}",
+                  *(["--allow-source-read"] if excerpts else [])],
             env=env,
         )
         read, write = await stack.enter_async_context(stdio_client(params))
         session = await stack.enter_async_context(ClientSession(read, write))
         await session.initialize()
-        assert {tool.name for tool in (await session.list_tools()).tools} == {
-            "project.info", "code.search", "project.markers",
-        }
+        expected_tools = {"project.info", "code.search", "project.markers"}
+        if excerpts:
+            expected_tools.add("code.read")
+        assert {tool.name for tool in (await session.list_tools()).tools} == expected_tools
+        await validate_project_info(session, project, 1, sources=excerpts, markers=True)
         return session
 
     async def data(session: ClientSession, tool: str, args: dict) -> dict:
@@ -585,15 +590,16 @@ async def check_independent_snapshots(binary: Path, root: Path, env: dict[str, s
         return await data(session, "code.search", {"query": query, "sourceId": source_id})
 
     async with AsyncExitStack() as stack:
-        one = await start(stack, first, "1-2")
+        one = await start(stack, first, "1-2", excerpts=True)
         two = await start(stack, second, "2-3")
         assert (await data(one, "project.info", {}))["name"] == first.name
         assert (await data(two, "project.info", {}))["name"] == second.name
         before_one, before_two = await marker(one), await marker(two)
         assert before_one == [{"id": "entry", "path": source_id, "line": 1, "endLine": 2}]
         assert before_two == [{"id": "entry", "path": source_id, "line": 2, "endLine": 3}]
-        assert (await find(one, "alpha"))["matches"] == [
-            {"path": source_id, "line": 1, "column": 7},
+        before_matches = (await find(one, "alpha"))["matches"]
+        assert before_matches == [
+            {"path": source_id, "line": 1, "column": 11},
             {"path": source_id, "line": 2, "column": 1},
         ]
         assert (await find(two, "beta"))["matches"] == [
@@ -605,6 +611,14 @@ async def check_independent_snapshots(binary: Path, root: Path, env: dict[str, s
         a.write_bytes(a_edited)
         assert await marker(one) == before_one and await marker(two) == before_two
         assert await find(one, "new snapshot") == {"matches": [], "truncated": False}
+        assert (await find(one, "alpha"))["matches"] == before_matches
+        hit = before_matches[0]
+        excerpt = await data(one, "code.read", {
+            "path": hit["path"], "start": hit["line"], "count": 1,
+        })
+        assert excerpt == {"path": source_id, "lines": [{"number": 1, "text": first_line}]}
+        offset = hit["column"] - 1
+        assert excerpt["lines"][0]["text"][offset:offset + len("alpha")] == "alpha"
         assert a.read_bytes() == a_edited and b.read_bytes() == b_initial
     async with AsyncExitStack() as stack:
         fresh = await start(stack, first, "1")
