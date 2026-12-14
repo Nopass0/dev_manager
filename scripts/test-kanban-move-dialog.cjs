@@ -85,6 +85,34 @@ async function run() {
     await page.waitForFunction(() => document.querySelectorAll('#doing .card').length === 3);
     assert.deepEqual(await page.locator('#doing .title').allTextContents(), ['Альфа', 'Бета', 'Гамма']);
 
+    // A native select can temporarily point to another column and come
+    // back. The original anchor must be restored, not replaced by "end".
+    const beforeRoundTrip = await list();
+    const previousMoves = [...moves];
+    await open();
+    assert.equal(await column.inputValue(), 'doing');
+    assert.equal(await position.inputValue(), 't2');
+    assert.equal(await submit.isDisabled(), true);
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await column.inputValue(), 'done');
+    await page.waitForFunction(() => !document.querySelector('#move-submit').disabled);
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await column.inputValue(), 'doing');
+    await page.waitForFunction(() => document.querySelector('#move-before').value === 't2'
+      && document.querySelector('#move-submit').disabled);
+    if (process.env.DM_BOARD_ROUNDTRIP_SCREENSHOT) {
+      await page.screenshot({ path: process.env.DM_BOARD_ROUNDTRIP_SCREENSHOT });
+    }
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.closest('.card')?.dataset.id === 't1');
+    assert.deepEqual(moves, previousMoves, 'returning to the original position never sends POST');
+    assert.deepEqual(await list(), beforeRoundTrip);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll('#doing .card').length === 3);
+    assert.deepEqual(await page.locator('#doing .title').allTextContents(), ['Альфа', 'Бета', 'Гамма']);
+
     await open();
     await column.selectOption('done');
     await page.route('**/api/move/t1/done', route => route.fulfill({ status: 500, body: '{}' }));
