@@ -117,6 +117,8 @@ linter:
 ```
 
 For scripts, `dm config path --json` prints the nearest config's absolute path without reading its contents.
+To inspect a different directory without changing your current directory, run
+`dm config path --from "examples/fullstack" --json`.
 
 The full schema and every option — in [docs/en/configuration.md](./docs/en/configuration.md).
 

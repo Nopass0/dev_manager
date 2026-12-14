@@ -253,6 +253,9 @@ pub enum ConfigAction {
         /// Вернуть одну строку JSON с полем path.
         #[arg(long)]
         json: bool,
+        /// Начать поиск из существующего каталога вместо текущего.
+        #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
+        from: Option<PathBuf>,
     },
     /// Показать весь dm.yaml.
     List,

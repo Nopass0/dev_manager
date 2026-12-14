@@ -170,3 +170,62 @@ fn json_refuses_non_utf8_path_without_an_ambiguous_lossy_value() {
     assert!(json.stdout.is_empty());
     assert!(String::from_utf8_lossy(&json.stderr).contains("configuration path is not UTF-8"));
 }
+
+#[test]
+fn from_selects_an_explicit_directory_in_relative_and_absolute_forms() {
+    let p = Project::new();
+    let nested = p.0.join("другой проект").join("service");
+    fs::create_dir_all(&nested).unwrap();
+    let target = nested.parent().unwrap().join("dm.yml");
+    let current = p.0.join("dm.yaml");
+    fs::write(&current, "fixture: current").unwrap();
+    fs::write(&target, "[must not be parsed").unwrap();
+
+    assert_exact_path(p.run(&p.0, &["config", "path"]), &current);
+    assert_exact_path(
+        p.run(&p.0, &["config", "path", "--from", "другой проект/service"]),
+        &target,
+    );
+    let json = p.run(
+        &p.0,
+        &[
+            "config",
+            "path",
+            "--json",
+            "--from",
+            nested.to_str().unwrap(),
+        ],
+    );
+    assert!(json.status.success(), "{json:?}");
+    assert!(json.stderr.is_empty(), "{json:?}");
+    let value: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(
+        Path::new(value["path"].as_str().unwrap())
+            .canonicalize()
+            .unwrap(),
+        target.canonicalize().unwrap()
+    );
+}
+
+#[test]
+fn invalid_from_does_not_fall_back_to_the_current_project() {
+    let p = Project::new();
+    fs::write(p.0.join("dm.yaml"), "fixture: current").unwrap();
+    for invalid in ["missing directory", "dm.yaml"] {
+        let result = p.run(&p.0, &["config", "path", "--json", "--from", invalid]);
+        assert_eq!(result.status.code(), Some(1), "{result:?}");
+        assert!(result.stdout.is_empty(), "{result:?}");
+        assert!(!result.stderr.is_empty(), "{result:?}");
+    }
+    let missing = p.run(&p.0, &["config", "path", "--from"]);
+    assert_eq!(missing.status.code(), Some(2), "{missing:?}");
+    assert!(missing.stdout.is_empty());
+    let help = p.run(&p.0, &["config", "path", "--help"]);
+    assert!(help.status.success(), "{help:?}");
+    assert!(String::from_utf8_lossy(&help.stdout).contains("--from <DIR>"));
+    for shell in ["bash", "powershell"] {
+        let completions = p.run(&p.0, &["completions", shell]);
+        assert!(completions.status.success(), "{completions:?}");
+        assert!(String::from_utf8_lossy(&completions.stdout).contains("--from"));
+    }
+}

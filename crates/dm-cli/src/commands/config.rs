@@ -12,8 +12,22 @@ use std::io::{self, Write};
 /// Точка входа команды.
 pub async fn run(args: ConfigArgs) -> DmResult<()> {
     match args.action {
-        ConfigAction::Path { json } => {
-            let path = discover_config(&env::current_dir()?)?;
+        ConfigAction::Path { json, from } => {
+            let start = match from {
+                Some(dir) => {
+                    let dir = dir.canonicalize()?;
+                    if !dir.is_dir() {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            "--from must name an existing directory",
+                        )
+                        .into());
+                    }
+                    dir
+                }
+                None => env::current_dir()?,
+            };
+            let path = discover_config(start)?;
             if json {
                 let unicode = path.to_str().ok_or_else(|| {
                     io::Error::new(

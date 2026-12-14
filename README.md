@@ -311,7 +311,7 @@ Full schema: [docs/configuration.md](https://nopass0.github.io/dev_manager/confi
 | `dm commit [target] "msg"` / `dm commit auto` / `dm push` / `dm git stash\|branch\|rebase` | Git automation |
 | `dm release <patch\|minor\|major>` | SemVer bump + auto-CHANGELOG |
 | `dm test [svc]` / `dm deps audit\|outdated` | Tests / dependency audit |
-| `dm doctor` / `dm config path [--json]\|list\|get\|edit\|validate` | Diagnostics / config management |
+| `dm doctor` / `dm config path [--from DIR] [--json]\|list\|get\|edit\|validate` | Diagnostics / config management |
 | `dm ping <svc>` / `dm url <svc>` / `dm open` / `dm ports` / `dm kill` / `dm exec` / `dm shell` | Checks/processes/commands |
 | `dm deploy <name>` / `dm env sync` / `dm cache clear` / `dm clean` | Deploy / .env / cleanup |
 | `dm setup` / `dm update` / `dm history` / `dm list` / `dm alias` | Bootstrap / update / activity / overview |
