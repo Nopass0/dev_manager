@@ -44,6 +44,34 @@ async function sample(browser, executable, size, kind, shot) {
       await page.addInitScript(({ title, expected }) => {
         window.boardBench = {};
         const marks = window.boardBench;
+        const plainFetch = window.fetch.bind(window);
+        window.fetch = function (input, init) {
+          const path = new URL(input instanceof Request ? input.url : input, location.href).pathname;
+          const called = performance.now();
+          const response = plainFetch(input, init);
+          if (marks.clickStart === undefined || marks.moveVisible !== undefined) return response;
+          if (path === '/api/move/t1/doing') {
+            marks.moveStart = called;
+            return response.then(value => {
+              marks.moveHeaders = performance.now();
+              return value;
+            });
+          }
+          if (path === '/api/tasks' && marks.moveHeaders !== undefined) {
+            marks.refreshStart = called;
+            return response.then(value => {
+              const read = value.json.bind(value);
+              value.json = function () {
+                return read().then(tasks => {
+                  marks.refreshDecoded = performance.now();
+                  return tasks;
+                });
+              };
+              return value;
+            });
+          }
+          return response;
+        };
         document.addEventListener('click', event => {
           const card = event.target.closest('.card');
           const button = event.target.closest('button');
@@ -76,7 +104,20 @@ async function sample(browser, executable, size, kind, shot) {
       const card = page.locator('#todo .card').filter({ hasText: moveTitle });
       await card.locator('.actions button').filter({ hasText: 'Doing' }).click();
       await page.waitForFunction(() => Number.isFinite(window.boardBench.moveVisible));
-      const move = await page.evaluate(() => window.boardBench.moveVisible);
+      const timing = await page.evaluate(() => {
+        const { clickStart, moveVisible, moveStart, moveHeaders, refreshStart, refreshDecoded } = window.boardBench;
+        return {
+          moveVisible,
+          clickToMoveRequest: moveStart - clickStart,
+          moveHeaders: moveHeaders - moveStart,
+          beforeRefresh: refreshStart - moveHeaders,
+          refreshAndDecode: refreshDecoded - refreshStart,
+          decodedToVisible: clickStart + moveVisible - refreshDecoded,
+        };
+      });
+      const { moveVisible, ...phases } = timing;
+      assert.ok(Object.values(phases).every(value => Number.isFinite(value) && value >= 0));
+      assert.ok(Math.abs(Object.values(phases).reduce((a, b) => a + b, 0) - moveVisible) < 0.1);
       assert.deepEqual(posts, ['/api/move/t1/doing']);
       const result = await read();
       const moved = { ...tasks[0], status: 'doing' };
@@ -95,7 +136,7 @@ async function sample(browser, executable, size, kind, shot) {
       assert.deepEqual(posts, ['/api/move/t1/doing']);
       assert.deepEqual(errors, []);
       if (shot) await page.screenshot({ path: shot });
-      return { ready, move, destinationIndex };
+      return { ready, moveVisible, destinationIndex, phases };
     } finally {
       await context.close();
     }
@@ -128,7 +169,9 @@ async function main() {
       for (const [kind, results] of Object.entries(samples)) {
         console.log(JSON.stringify({
           size, kind, ready: distribution(results.map(r => r.ready)),
-          moveVisible: distribution(results.map(r => r.move)), samples: results,
+          moveVisible: distribution(results.map(r => r.moveVisible)),
+          phases: Object.fromEntries(Object.keys(results[0].phases).map(key =>
+            [key, distribution(results.map(r => r.phases[key]))])), samples: results,
         }));
       }
     }

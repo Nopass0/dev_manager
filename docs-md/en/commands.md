@@ -54,7 +54,12 @@ To compare two builds without touching a project, run
 with Playwright/Chromium. The script alternates the two executables across fresh
 120- and 600-card boards and reports the browser timings for a complete DOM
 and a shared move button. It also checks one write, exact persisted card data and
-reload order. These timings are not frame rates or a hardware performance claim.
+reload order. Each move is split into click-to-request, move response headers,
+time until refresh, fetching and decoding the task list, and time from that
+decoded result until the destination card is in the DOM. These markers use the
+same browser fetch instrumentation in both builds. The last interval includes
+client code and DOM updates, not an isolated rendering measurement.
+These timings are not frame rates or a hardware performance claim.
 
 `DM_BINARY=./target/debug/dm node scripts/test-kanban-late-focus.cjs` checks that a delayed move keeps focus on the same action on a different card. Its disposable board also verifies that the successful move is not replayed.
 
