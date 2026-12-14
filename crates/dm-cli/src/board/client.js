@@ -578,7 +578,7 @@ search.addEventListener('keydown', event => {
 
 // Move focus without moving cards or changing filters.
 document.addEventListener('keydown', event => {
-  if (!['Escape', 'ArrowUp', 'ArrowDown'].includes(event.key) ||
+  if (!['Escape', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key) ||
       event.defaultPrevented || event.repeat || event.isComposing ||
       event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
       !filtering || dragged || touchDrag || document.querySelector('dialog[open]')) return;
@@ -593,7 +593,11 @@ document.addEventListener('keydown', event => {
   }
   const results = Array.from(document.querySelectorAll(selector));
   const index = results.indexOf(target);
-  if (index >= 0) results[index + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+  if (index < 0) return;
+  const next = event.key === 'Home' ? 0 :
+    event.key === 'End' ? results.length - 1 :
+    index + (event.key === 'ArrowDown' ? 1 : -1);
+  results[next]?.focus();
 });
 
 // Focus only; never clear a filter or send a board write.

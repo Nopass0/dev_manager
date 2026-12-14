@@ -72,23 +72,35 @@ async function verify(url, cwd) {
     assert.equal(await hasFocus(second), true);
     await second.press('ArrowUp');
     assert.equal(await hasFocus(first), true);
+    await first.press('Shift+End');
+    assert.equal(await hasFocus(first), true);
+    await first.press('End');
+    assert.equal(await hasFocus(second), true, 'End must focus the last visible result');
+    await second.press('End');
+    assert.equal(await hasFocus(second), true);
+    await second.press('Home');
+    assert.equal(await hasFocus(first), true, 'Home must focus the first visible result');
+    await first.press('Home');
+    assert.equal(await hasFocus(first), true);
     await first.press('Escape');
     assert.equal(await hasFocus(search), true);
     assert.equal(await search.inputValue(), 'match');
     assert.equal(await page.locator('dialog[open]').count(), 0);
     if (process.env.DM_BOARD_FILTER_NAV_SCREENSHOT) {
       await search.press('Enter');
-      await first.press('ArrowDown');
+      await first.press('End');
       await page.screenshot({path: process.env.DM_BOARD_FILTER_NAV_SCREENSHOT});
     }
     await setQuery('');
     await result.focus();
+    await result.press('End');
+    assert.equal(await hasFocus(result), true);
     await result.press('Escape');
     assert.equal(await hasFocus(result), true);
     assert.deepEqual(await readBoard(), before);
     assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
-    console.log('PASS: priority-only Enter focuses the first result, arrows skip hidden cards and Escape preserves filters; no writes or reorder');
+    console.log('PASS: priority-only Enter focuses the first result, arrows and Home/End skip hidden cards and Escape preserves filters; no writes or reorder');
   } finally {
     await browser.close();
   }
