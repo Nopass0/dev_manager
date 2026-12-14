@@ -162,3 +162,64 @@ fn mixed_rebase_keeps_the_successful_repo_updated() {
     }
     assert_eq!(mixed.status.code(), Some(1), "{mixed:?}");
 }
+
+#[test]
+fn mixed_rebase_preserves_a_real_conflict_for_manual_resolution() {
+    let f = Fixture::new();
+    let first = f.0.join("first");
+    let second = f.0.join("second");
+    for repo in [&first, &second] {
+        f.git(repo, &["config", "--local", "user.name", "Fixture"]);
+        f.git(
+            repo,
+            &["config", "--local", "user.email", "fixture@example.invalid"],
+        );
+        f.git(repo, &["config", "--local", "commit.gpgsign", "false"]);
+    }
+    let commit = |repo: &Path, path: &str, contents: &[u8], message: &str| {
+        fs::write(repo.join(path), contents).unwrap();
+        f.git(repo, &["add", "--", path]);
+        f.git(repo, &["commit", "--quiet", "-m", message]);
+    };
+
+    f.git(&first, &["checkout", "--quiet", "target"]);
+    commit(
+        &first,
+        "done.txt",
+        b"fast forwarded\n",
+        "clean target change",
+    );
+    let first_target = f.git(&first, &["rev-parse", "HEAD"]);
+    f.git(&first, &["checkout", "--quiet", "fixture"]);
+
+    commit(&second, "shared.txt", b"common\n", "common file");
+    f.git(&second, &["checkout", "--quiet", "-b", "target"]);
+    commit(&second, "shared.txt", b"upstream\n", "upstream change");
+    let second_target = f.git(&second, &["rev-parse", "HEAD"]);
+    f.git(&second, &["checkout", "--quiet", "fixture"]);
+    commit(&second, "shared.txt", b"local\n", "local change");
+    let second_original = f.git(&second, &["rev-parse", "HEAD"]);
+
+    let mixed = f.rebase("target");
+    let out = String::from_utf8_lossy(&mixed.stdout);
+    assert!(
+        out.contains("1/2") && out.contains('✓') && out.contains('✗'),
+        "{mixed:?}"
+    );
+    assert_eq!(f.heads(), [first_target.clone(), second_target]);
+    assert_eq!(
+        f.git(&first, &["show", "HEAD:done.txt"]),
+        b"fast forwarded\n"
+    );
+    assert!(f.git(&first, &["status", "--porcelain"]).is_empty());
+    assert_eq!(f.git(&second, &["rev-parse", "ORIG_HEAD"]), second_original);
+    assert_eq!(f.git(&second, &["show", ":2:shared.txt"]), b"upstream\n");
+    assert_eq!(f.git(&second, &["show", ":3:shared.txt"]), b"local\n");
+    assert!(!f.git(&second, &["ls-files", "--unmerged"]).is_empty());
+
+    // A person can still abort the conflicted repo without undoing the good one.
+    f.git(&second, &["rebase", "--abort"]);
+    assert_eq!(f.heads(), [first_target, second_original]);
+    assert!(f.git(&second, &["status", "--porcelain"]).is_empty());
+    assert_eq!(mixed.status.code(), Some(1), "{mixed:?}");
+}
