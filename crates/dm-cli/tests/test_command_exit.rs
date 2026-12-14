@@ -38,6 +38,7 @@ services:
 aliases:
   alias-pass: 'echo ALIAS_PASSED'
   alias-fail: 'exit 19'
+  alias-signal: 'kill -TERM $$'
 "#,
         )
         .expect("write project fixture");
@@ -138,5 +139,27 @@ fn alias_entry_points_do_not_mask_the_childs_failure() {
         assert!(
             String::from_utf8_lossy(&missing.stderr).contains("алиас 'alias-unknown' не найден")
         );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn alias_signal_without_exit_code_does_not_report_success() {
+    let fixture = Fixture::new();
+    let dm = PathBuf::from(env!("CARGO_BIN_EXE_dm"));
+    let dmx = fixture.0.join("dmx");
+    fs::copy(&dm, &dmx).expect("prepare disposable dmx shortcut");
+
+    for (exe, prefix) in [(&dm, &["alias"][..]), (&dm, &["x"][..]), (&dmx, &[][..])] {
+        let output = Command::new(exe)
+            .args(prefix)
+            .arg("alias-signal")
+            .current_dir(&fixture.0)
+            .env("NO_COLOR", "1")
+            .output()
+            .expect("run alias whose local child terminates itself");
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("без кода выхода"));
+        assert!(!String::from_utf8_lossy(&output.stdout).contains("выполнен"));
     }
 }
