@@ -576,16 +576,24 @@ search.addEventListener('keydown', event => {
   if (focusFirstResult()) event.preventDefault();
 });
 
-// Return from a result's Edit button without clearing any filters.
+// Move focus without moving cards or changing filters.
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || event.isComposing ||
+  if (!['Escape', 'ArrowUp', 'ArrowDown'].includes(event.key) ||
+      event.defaultPrevented || event.repeat || event.isComposing ||
       event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
       !filtering || dragged || touchDrag || document.querySelector('dialog[open]')) return;
-  if (!(event.target instanceof HTMLElement) ||
-      !event.target.matches('.card:not([hidden]) .edit-card') ||
-      event.target !== document.activeElement) return;
+  const selector = '.card:not([hidden]) .edit-card:not(:disabled)';
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || !target.matches(selector) ||
+      target !== document.activeElement) return;
   event.preventDefault();
-  search.focus();
+  if (event.key === 'Escape') {
+    search.focus();
+    return;
+  }
+  const results = Array.from(document.querySelectorAll(selector));
+  const index = results.indexOf(target);
+  if (index >= 0) results[index + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
 });
 
 // Focus only; never clear a filter or send a board write.

@@ -100,13 +100,14 @@ If the change was saved but the board could not show fresh data, choose **Refres
 
 ![Actual local board: card editor in Chromium at 390 px](../../assets/kanban-card-edit-mobile.webp)
 
-**Clear filters** clears the title query, label, and priority, then focuses the search box. It leaves the draft title and saved board alone. Escape in the search box clears only the title query. Enter in the search box with any active filter focuses Edit on the first visible match without opening it or saving anything. The jump button does the same, including with just a label or priority selected. It is disabled for zero results. With no matches, focus stays in search. Escape on a visible result’s Edit button returns to search without clearing filters. Ctrl+Shift+F focuses board search without clearing filters; it does not take focus from a text field or a dialog.
+**Clear filters** clears the title query, label, and priority, then focuses the search box. It leaves the draft title and saved board alone. Escape in the search box clears only the title query. Enter in the search box with any active filter focuses Edit on the first visible match without opening it or saving anything. The jump button does the same, including with just a label or priority selected. It is disabled for zero results. With no matches, focus stays in search. Escape on a visible result’s Edit button returns to search without clearing filters. Use Up and Down on Edit to focus the previous or next visible result, in board order. At either end focus stays on that card. Ctrl+Shift+F focuses board search without clearing filters; it does not take focus from a text field or a dialog.
 
 [Chromium capture at 390 px: Clear filters is available on mobile](../../assets/kanban-clear-filters-mobile.webp).
 
 [Actual Chromium at 390 px: jump to the first filtered card](../../assets/kanban-jump-results-mobile.webp).
 [Actual Chromium at 390 px: Enter focuses Edit with only a priority filter](../../assets/kanban-filter-enter-mobile.webp). Run `DM_BINARY=./target/debug/dm node scripts/test-kanban-filter-enter.cjs` to reproduce without changing a real board.
 [Actual Chromium at 390 px: Escape returns to search with the priority filter still active](../../assets/kanban-return-focus.webp).
+[Actual Chromium at 390 px: ArrowDown focuses Edit on the second visible result](../../assets/kanban-arrow-results.webp).
 
 [Actual 390 px Chromium capture with an active label filter](../../assets/kanban-tag-filter-mobile.webp). If another tab removes the selected label, the filter stays active until you clear it or select another label.
 [Chromium capture at 390 px: label and priority applied together](../../assets/kanban-priority-filter-mobile.webp).
