@@ -9,6 +9,7 @@ const tagFilter = document.getElementById('board-tag');
 const priorityFilter = document.getElementById('board-priority');
 const clearFilters = document.getElementById('board-clear-filters');
 const cardRows = new Map();
+const columnSnapshots = new Map();
 const addForm = document.getElementById('board-add');
 const addInput = document.getElementById('nt');
 const addButton = document.getElementById('board-add-submit');
@@ -138,16 +139,20 @@ function filterCards() {
 }
 
 function render() {
-  // Disclosures belong to the current view, not to the persisted board.
-  // Sample just before replacing rows so changes made during a write survive.
-  const expanded = new Set(columns.flatMap(column => (cardRows.get(column) || [])
+  // Action closures capture the full task and its neighbours. Reuse rows
+  // only while the entire ordered column snapshot is byte-for-byte equal.
+  const changes = columns.map(column => {
+    const status = column.dataset.status;
+    const items = tasks.filter(task => task.status === status);
+    return { column, status, items, snapshot: JSON.stringify(items) };
+  }).filter(({column, snapshot}) => columnSnapshots.get(column) !== snapshot);
+  // Disclosures stay open even on a card moved between two rebuilt columns.
+  const expanded = new Set(changes.flatMap(({column}) => (cardRows.get(column) || [])
     .filter(({card}) => card.querySelector('.card-details[open]'))
     .map(({card}) => card.dataset.id)));
-  for (const column of columns) {
-    const status = column.dataset.status;
+  for (const {column, status, items, snapshot} of changes) {
     const list = document.getElementById(status);
-    const items = tasks.filter(task => task.status === status);
-    list.replaceChildren();
+    const fragment = document.createDocumentFragment();
     const rows = [];
     cardRows.set(column, rows);
     items.forEach((task, index) => {
@@ -189,7 +194,7 @@ function render() {
         details.open = expanded.has(task.id);
         card.append(details);
       }
-      list.append(card);
+      fragment.append(card);
       rows.push({
         card,
         title: filterKey(task.title),
@@ -219,6 +224,8 @@ function render() {
         clearMarker();
       });
     });
+    list.replaceChildren(fragment);
+    columnSnapshots.set(column, snapshot);
   }
 }
 

@@ -49,6 +49,11 @@ The test starts its own disposable board. It verifies that focus stays in
 search, actions remain disabled while filtered, and reset/reload do not
 replay the move or reorder hidden cards.
 
+After a save, columns whose cards, order, and data have not changed keep
+the same buttons and open details. Changed columns are rebuilt from the
+full response. Stale-position checks and saved ordering are unchanged.
+Check with `DM_BINARY=/path/to/dm node scripts/test-kanban-unchanged-column.cjs`.
+
 To compare two builds without touching a project, run
 `DM_BASELINE_BINARY=/path/to/baseline/dm DM_BINARY=/path/to/updated/dm node scripts/bench-kanban-browser.cjs`
 with Playwright/Chromium. The script alternates the two executables across fresh
