@@ -557,6 +557,18 @@ search.addEventListener('keydown', event => {
   }
 });
 
+// Focus only; never clear a filter or send a board write.
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.repeat || event.isComposing ||
+      event.code !== 'KeyF' || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey ||
+      dragged || touchDrag || document.querySelector('dialog[open]')) return;
+  const target = event.target;
+  if (target instanceof HTMLElement &&
+      (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]'))) return;
+  event.preventDefault();
+  search.focus();
+});
+
 load().then(() => { addButton.disabled = false; }).catch(() => {
   message.textContent = 'Не удалось загрузить доску. Проверьте файл проекта.';
 });
