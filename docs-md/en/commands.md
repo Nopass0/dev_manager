@@ -75,3 +75,16 @@ Prints version and build info.
 ## Global options
 - `--help` / `-h` — command help.
 - `RUST_LOG=debug` — verbose logging of `dm` internals.
+
+
+### Interactive Lua processes
+
+`proc_io.spawn` uses interactive stdin and stdout. `p.write("yes")`
+appends the newline; `p.read_all()` blocks until stdout reaches EOF.
+`p.wait()` closes stdin and returns the child exit status, which does
+not change the enclosing Lua command status unless the script raises
+an error. Use `dm_os.exec` for capturing stdout and stderr separately
+from noninteractive commands. `proc_io.read_all` has no built-in deadline.
+
+On Linux, run the isolated fixture with a trusted existing binary:
+`python3 scripts/smoke-lua-proc-io.py /path/to/dm`.
