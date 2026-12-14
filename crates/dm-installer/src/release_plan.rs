@@ -3,8 +3,8 @@
 //! This module plans manifest verification. It neither verifies a signature
 //! nor downloads, extracts, installs or executes anything.
 
-const MAX_ASSETS: usize = 64;
-const MAX_RELEASES: usize = 64;
+pub(super) const MAX_ASSETS: usize = 64;
+pub(super) const MAX_RELEASES: usize = 64;
 const MANIFEST: &str = "dm-release-manifest.json";
 const SIGNATURE: &str = "dm-release-manifest.json.sig";
 pub(super) const MAX_MANIFEST_BYTES: u64 = 32 * 1024;

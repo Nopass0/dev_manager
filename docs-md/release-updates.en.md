@@ -22,6 +22,15 @@ version lacks a required asset or appears twice, it returns no review plan
 rather than falling back to an intermediate version. It makes no requests
 to GitHub and does not activate the updater.
 
+The offline GitHub REST adapter accepts a complete listing of at most 256 KiB
+of uncompressed JSON, 64 releases and 64 assets per release. It reads the
+published tag, draft/prerelease flags, and asset name, size and state from the
+[official response format](https://docs.github.com/en/rest/releases/releases#list-releases).
+Only uploaded assets can satisfy the plan. URL fields from the listing are
+ignored. The caller must establish the official source and completeness;
+a known partial or unchecked listing is rejected before choosing a version.
+There is no network client, pagination fetch, download or installation.
+
 ## GNU/Linux archive runtime dependencies
 
 The archive contains `dm`, not its system libraries. The tested x86-64 build

@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- Офлайн-планировщик принимает полный ограниченный JSON-список релизов GitHub. / Offline planning accepts a complete bounded GitHub release listing.
+
 - Офлайн-планировщик проверяет самый новый стабильный релиз, не подставляя старый при неполном наборе файлов. / Offline review selects the newest stable release without falling back when its assets are incomplete.
 
 - Упаковка GNU/Linux фиксирует метаданные и отказывается заменять готовый архив. / GNU/Linux release packaging is reproducible for the same binary and never overwrites an existing archive.
