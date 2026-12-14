@@ -51,7 +51,12 @@ fn config_get_json_uses_raw_typed_yaml_and_legacy_output_is_unchanged() {
         let completion = run(&["completions", shell]);
         assert!(completion.status.success());
         assert!(String::from_utf8_lossy(&completion.stdout).contains("--json"));
-        assert!(String::from_utf8_lossy(&completion.stdout).matches("--from").count() >= 2);
+        assert!(
+            String::from_utf8_lossy(&completion.stdout)
+                .matches("--from")
+                .count()
+                >= 2
+        );
     }
     for (key, expected) in [
         ("version", serde_json::json!(1)),
@@ -93,13 +98,26 @@ fn config_get_json_uses_raw_typed_yaml_and_legacy_output_is_unchanged() {
     let sibling_config = sibling.join("dm.yml");
     let sibling_bytes = "version: 2\r\nservices:\r\n  api:\r\n    path: './другая папка'\r\n";
     fs::write(&sibling_config, sibling_bytes).unwrap();
-    let selected = run(&["config", "get", "services.api.path", "--json", "--from", "../другой проект/src"]);
+    let selected = run(&[
+        "config",
+        "get",
+        "services.api.path",
+        "--json",
+        "--from",
+        "../другой проект/src",
+    ]);
     assert!(selected.status.success(), "{selected:?}");
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&selected.stdout).unwrap(),
         serde_json::json!("./другая папка")
     );
-    let displayed = run(&["config", "get", "services.api.path", "--from", "../другой проект"]);
+    let displayed = run(&[
+        "config",
+        "get",
+        "services.api.path",
+        "--from",
+        "../другой проект",
+    ]);
     assert!(displayed.status.success(), "{displayed:?}");
     assert!(String::from_utf8_lossy(&displayed.stdout).contains("'./другая папка'"));
     for invalid in ["../missing", "../dm.yaml"] {

@@ -97,8 +97,10 @@ fn discover_from(from: Option<PathBuf>) -> DmResult<PathBuf> {
             let dir = dir.canonicalize()?;
             if !dir.is_dir() {
                 return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput, "--from must name an existing directory",
-                ).into());
+                    io::ErrorKind::InvalidInput,
+                    "--from must name an existing directory",
+                )
+                .into());
             }
             dir
         }
