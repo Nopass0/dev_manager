@@ -72,10 +72,13 @@ pub async fn run(args: ConfigArgs) -> DmResult<()> {
             }
             Ok(())
         }
-        ConfigAction::Validate { from } => {
+        ConfigAction::Validate { from, quiet } => {
             let path = discover_from(from)?;
             let mut cfg = load_config(&path)?;
             cfg.validate()?;
+            if quiet {
+                return Ok(());
+            }
             println_styled("✓ конфигурация корректна", success_style());
             println_styled(
                 &format!("  сервисов: {}", cfg.services.len()),

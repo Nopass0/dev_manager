@@ -299,3 +299,62 @@ fn validate_from_is_visible_in_help_and_shell_completions() {
         .unwrap();
     assert!(completion.contains("--from"), "{completion}");
 }
+
+#[test]
+fn validate_quiet_suppresses_only_success_output() {
+    let p = Project::new();
+    let nested = p.0.join("отдельный проект").join("nested");
+    fs::create_dir_all(&nested).unwrap();
+    let target = nested.parent().unwrap().join("dm.yml");
+    let current = p.0.join("dm.yaml");
+    let valid = b"version: 1\r\nservices:\r\n  api:\r\n    path: ./api\r\n";
+    let invalid = b"version: 99\r\nservices: {}\r\n";
+    fs::write(&current, invalid).unwrap();
+    fs::write(&target, valid).unwrap();
+    let source = nested.to_str().unwrap();
+
+    let verbose = p.run(&p.0, &["config", "validate", "--from", source]);
+    assert!(verbose.status.success(), "{verbose:?}");
+    assert!(!verbose.stdout.is_empty(), "{verbose:?}");
+    for switch in ["--quiet", "-q"] {
+        let quiet = p.run(&p.0, &["config", "validate", "--from", source, switch]);
+        assert!(quiet.status.success(), "{quiet:?}");
+        assert!(quiet.stdout.is_empty(), "{quiet:?}");
+        assert!(quiet.stderr.is_empty(), "{quiet:?}");
+        let failed = p.run(&p.0, &["config", "validate", switch]);
+        assert_eq!(failed.status.code(), Some(1), "{failed:?}");
+        assert!(failed.stdout.is_empty(), "{failed:?}");
+        assert!(!failed.stderr.is_empty(), "{failed:?}");
+    }
+    assert_eq!(fs::read(&current).unwrap(), invalid);
+    assert_eq!(fs::read(&target).unwrap(), valid);
+}
+
+#[test]
+fn validate_quiet_help_completion_and_scope() {
+    let p = Project::new();
+    let help = p.run(&p.0, &["config", "validate", "--help"]);
+    assert!(help.status.success(), "{help:?}");
+    assert!(String::from_utf8_lossy(&help.stdout).contains("-q, --quiet"));
+    for shell in ["bash", "powershell"] {
+        let result = p.run(&p.0, &["completions", shell]);
+        assert!(result.status.success(), "{result:?}");
+        let completion = String::from_utf8(result.stdout).unwrap();
+        let (action, end) = if shell == "bash" {
+            ("dm__subcmd__config__subcmd__validate)", ";;")
+        } else {
+            ("dm;config;validate", "break")
+        };
+        let body = completion
+            .split(action)
+            .nth(1)
+            .unwrap()
+            .split(end)
+            .next()
+            .unwrap();
+        assert!(body.contains("--quiet"), "{body}");
+    }
+    let invalid = p.run(&p.0, &["config", "path", "--quiet"]);
+    assert_eq!(invalid.status.code(), Some(2), "{invalid:?}");
+    assert!(invalid.stdout.is_empty());
+}

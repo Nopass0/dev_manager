@@ -270,6 +270,8 @@ linter:
 
 ---
 
+Для CI: `dm config validate --quiet --from "examples/fullstack"` ничего не печатает при успехе. Ошибки остаются в stderr, код выхода ненулевой.
+
 ## Архитектура
 
 Cargo workspace из 7 crate'ов с чёткими границами:

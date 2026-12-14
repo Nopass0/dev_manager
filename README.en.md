@@ -124,6 +124,8 @@ The full schema and every option — in [docs/en/configuration.md](./docs/en/con
 
 ---
 
+For CI, `dm config validate --quiet --from "examples/fullstack"` stays silent on success; validation errors still go to stderr and return a nonzero exit code.
+
 ## Commands
 
 | Command | Description |

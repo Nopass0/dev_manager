@@ -274,6 +274,9 @@ pub enum ConfigAction {
     Edit,
     /// Проверить корректность конфига.
     Validate {
+        /// Не печатать отчёт при успехе; ошибки и код выхода не меняются.
+        #[arg(long, short)]
+        quiet: bool,
         /// Начать поиск из существующего каталога вместо текущего.
         #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
         from: Option<PathBuf>,
