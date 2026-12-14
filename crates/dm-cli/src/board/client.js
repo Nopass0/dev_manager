@@ -576,6 +576,18 @@ search.addEventListener('keydown', event => {
   if (focusFirstResult()) event.preventDefault();
 });
 
+// Return from a result's Edit button without clearing any filters.
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || event.isComposing ||
+      event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
+      !filtering || dragged || touchDrag || document.querySelector('dialog[open]')) return;
+  if (!(event.target instanceof HTMLElement) ||
+      !event.target.matches('.card:not([hidden]) .edit-card') ||
+      event.target !== document.activeElement) return;
+  event.preventDefault();
+  search.focus();
+});
+
 // Focus only; never clear a filter or send a board write.
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.repeat || event.isComposing ||

@@ -38,13 +38,24 @@ async function verify(url, cwd) {
     assert.equal(await hasFocus(result), true);
     assert.equal(await page.locator('dialog[open]').count(), 0);
     assert.equal(await priority.inputValue(), '0');
+    await result.press('Shift+Escape');
+    assert.equal(await hasFocus(result), true);
+    await result.press('Escape');
+    assert.equal(await hasFocus(search), true);
+    assert.equal(await priority.inputValue(), '0');
+    assert.equal(await jump.isEnabled(), true);
+    assert.equal(await page.locator('dialog[open]').count(), 0);
     if (process.env.DM_BOARD_FILTER_ENTER_SCREENSHOT) {
       await page.screenshot({path: process.env.DM_BOARD_FILTER_ENTER_SCREENSHOT});
     }
+    await priority.selectOption('');
+    await result.focus();
+    await result.press('Escape');
+    assert.equal(await hasFocus(result), true);
     assert.deepEqual(await readBoard(), before);
     assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
-    console.log('PASS: priority-only Enter focuses first result; no dialog, writes, or reorder');
+    console.log('PASS: priority-only Enter focuses the first result, Escape returns without clearing; no writes or reorder');
   } finally {
     await browser.close();
   }
