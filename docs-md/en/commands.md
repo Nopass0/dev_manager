@@ -21,6 +21,15 @@ produces no JSON on stdout and exits nonzero; plain output is unchanged.
 
 Run `dm config path --from "examples/fullstack" --json` from the repository root to start the search in that example. Relative directories are resolved from your current directory. A missing path or a file passed as `--from` fails without writing to stdout.
 
+## `dm config get --json`
+
+From a nested directory, run `dm config get services.api.path --json`.
+It prints one JSON value (string, number, boolean, or `null`) from
+the nearest YAML file without expanding environment variables or
+applying defaults. A missing key, mapping, sequence, or number not
+representable in JSON fails without stdout. Without `--json`, output
+and behavior are unchanged.
+
 ## `dm start [--no-watch] [--no-restart]`
 Starts every service in `order`/`delay_ms`. Logs are multiplexed into one
 console with colored prefixes. **Ctrl+C** cleanly stops the whole process tree.

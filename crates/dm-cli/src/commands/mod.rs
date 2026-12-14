@@ -260,7 +260,13 @@ pub enum ConfigAction {
     /// Показать весь dm.yaml.
     List,
     /// Получить значение по dotted-key пути: `services.api.path`.
-    Get { key: String },
+    Get {
+        /// Ключ верхнего уровня или services.ИМЯ.ПОЛЕ.
+        key: String,
+        /// Вывести ровно одно типизированное JSON-значение, без подстановки окружения.
+        #[arg(long)]
+        json: bool,
+    },
     /// Открыть dm.yaml в редакторе ($EDITOR).
     Edit,
     /// Проверить корректность конфига.
