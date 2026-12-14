@@ -1,14 +1,15 @@
 //! In-memory inspection of the signed Windows release payload.
 
 use std::collections::TryReserveError;
-use std::fs::{self, File};
-use std::io::{self, Cursor, Read, Seek, Write};
+use std::io::{self, Cursor, Read};
 use std::path::Path;
 
 use thiserror::Error;
 use zip::{CompressionMethod, ZipArchive};
 
 use crate::archive_check::VerifiedPayload;
+pub use crate::offline_stage::{StageError as WindowsStageError, StagedCli as StagedWindowsCli};
+use crate::offline_stage::{StagedCli as OfflineStagedCli, private_tempfile};
 use crate::release_plan::Target;
 use crate::windows_image::{WindowsImageError, inspect_windows_x64_cli};
 
@@ -117,7 +118,7 @@ impl InspectedWindowsCli {
     /// }
     /// ```
     pub fn stage(self) -> Result<StagedWindowsCli, WindowsStageError> {
-        self.write_stage(tempfile::tempfile()?)
+        OfflineStagedCli::write_stage(self.0, tempfile::tempfile()?)
     }
 
     /// Stage in an existing caller-selected private directory.
@@ -143,103 +144,12 @@ impl InspectedWindowsCli {
     /// }
     /// ```
     pub fn stage_in(self, scratch: &Path) -> Result<StagedWindowsCli, WindowsStageError> {
-        if !scratch.is_absolute() {
-            return Err(WindowsStageError::Scratch);
-        }
-        let (parent, name) = scratch
-            .parent()
-            .zip(scratch.file_name())
-            .ok_or(WindowsStageError::Scratch)?;
-        // Strip a trailing separator or dot before inspecting the last entry.
-        let scratch = parent.join(name);
-        let metadata = fs::symlink_metadata(&scratch)?;
-        if !metadata.is_dir() || metadata.file_type().is_symlink() {
-            return Err(WindowsStageError::Scratch);
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::MetadataExt;
-            const REPARSE_POINT: u32 = 0x400;
-            if metadata.file_attributes() & REPARSE_POINT != 0 {
-                return Err(WindowsStageError::Scratch);
-            }
-        }
-        self.write_stage(tempfile::tempfile_in(scratch)?)
-    }
-
-    fn write_stage(self, mut file: File) -> Result<StagedWindowsCli, WindowsStageError> {
-        let bytes = self.0;
-        let expected = ring::digest::digest(&ring::digest::SHA256, &bytes);
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-        let mut staged = StagedWindowsCli {
-            file,
-            expected,
-            len: bytes.len() as u64,
-        };
-        staged.verify_contents()?;
-        Ok(staged)
+        OfflineStagedCli::write_stage(self.0, private_tempfile(scratch)?)
     }
 
     /// The original PE image bytes, without an install path or executable handle.
     pub fn bytes(&self) -> &[u8] {
         &self.0
-    }
-}
-
-/// Failure while staging an already inspected Windows image.
-#[derive(Debug, Error)]
-pub enum WindowsStageError {
-    /// Caller supplied a relative, unsupported or non-directory location.
-    #[error("staging requires an existing absolute private directory")]
-    Scratch,
-    /// The temporary file could not be created, written, synced or read.
-    #[error("could not stage the inspected Windows image")]
-    Io(#[from] io::Error),
-    /// The staged length or exact digest differs from the inspected image.
-    #[error("staged bytes no longer match the inspected image")]
-    Integrity,
-}
-
-/// Short-lived, non-installable image staging handle with no public filename.
-///
-/// Dropping the last file handle releases the anonymous temporary file.
-/// This is not an updater operation, a PE loader test, or a rollback record.
-pub struct StagedWindowsCli {
-    file: File,
-    expected: ring::digest::Digest,
-    len: u64,
-}
-
-impl StagedWindowsCli {
-    /// Return the inspected image length, not the archive's compressed length.
-    pub fn image_len(&self) -> u64 {
-        self.len
-    }
-
-    /// Recheck the length and SHA-256 of the same owned file handle.
-    ///
-    /// Reads only the inspected length and one EOF byte using a fixed 8 KiB
-    /// scratch buffer. Returns an I/O or integrity error on any disagreement.
-    pub fn verify_contents(&mut self) -> Result<(), WindowsStageError> {
-        if self.file.metadata()?.len() != self.len {
-            return Err(WindowsStageError::Integrity);
-        }
-        self.file.rewind()?;
-        let mut context = ring::digest::Context::new(&ring::digest::SHA256);
-        let mut remaining = self.len;
-        let mut block = [0u8; 8192];
-        while remaining != 0 {
-            let limit = remaining.min(block.len() as u64) as usize;
-            let chunk = &mut block[..limit];
-            self.file.read_exact(chunk)?;
-            context.update(chunk);
-            remaining -= limit as u64;
-        }
-        if self.file.read(&mut [0])? != 0 || context.finish().as_ref() != self.expected.as_ref() {
-            return Err(WindowsStageError::Integrity);
-        }
-        Ok(())
     }
 }
 

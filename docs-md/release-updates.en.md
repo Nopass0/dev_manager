@@ -159,4 +159,10 @@ x86-64 ELF interpreter. It returns read-only member bytes without extracting
 files, executing the program or checking host libraries. Automatic updates
 remain off.
 
-The CI archive test feeds the exact signed fixture through short reads before comparing the inspected member with the original executable.
+The CI archive test feeds the exact signed fixture through short reads before
+comparing the inspected member with the original executable. The optional
+`stage_in` writes checked bytes to an anonymous temporary file in a private
+directory and rechecks the length and SHA-256 on the same handle. It returns
+no filename or execution handle. Closing the handle discards the file without
+touching neighboring files. It does not change PATH, install or run `dm`, and
+automatic updates remain off.

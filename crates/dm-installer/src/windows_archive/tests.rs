@@ -3,7 +3,8 @@ use crate::release_plan::{ReleaseAsset, ReleaseMetadata, plan_manifest_review};
 use crate::signed_manifest::verify_manifest;
 use ring::digest::{SHA256, digest};
 use ring::signature::{Ed25519KeyPair, KeyPair};
-use std::io::Write;
+use std::fs;
+use std::io::{Seek, Write};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -175,13 +176,13 @@ fn stages_only_inspected_bytes_and_rechecks_the_same_handle() {
     assert_eq!(staged.image_len(), pe.len() as u64);
     staged.verify_contents().unwrap();
     staged.verify_contents().unwrap();
-    staged.file.rewind().unwrap();
-    staged.file.write_all(b"!").unwrap();
+    staged.file_mut().rewind().unwrap();
+    staged.file_mut().write_all(b"!").unwrap();
     assert!(matches!(
         staged.verify_contents(),
         Err(WindowsStageError::Integrity)
     ));
-    staged.file.set_len(0).unwrap();
+    staged.file_mut().set_len(0).unwrap();
     assert!(matches!(
         staged.verify_contents(),
         Err(WindowsStageError::Integrity)

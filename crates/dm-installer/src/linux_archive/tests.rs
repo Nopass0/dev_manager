@@ -160,4 +160,31 @@ fn reads_trusted_linux_ci_archive_without_launching() {
         .collect::<String>();
     assert_eq!(actual, std::env::var("DM_CI_LINUX_GNU_EXE_SHA256").unwrap());
     println!("DM_LINUX_SIGNED_CI_ARCHIVE_MEMBER_PASS {actual}");
+    let image_len = image.bytes().len() as u64;
+    let scratch = tempfile::tempdir().unwrap();
+    let neighbor = scratch.path().join("leave untouched");
+    std::fs::write(&neighbor, b"original").unwrap();
+    {
+        let mut stage = image.stage_in(scratch.path()).unwrap();
+        assert_eq!(stage.image_len(), image_len);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                stage.file_mut().metadata().unwrap().permissions().mode() & 0o111,
+                0
+            );
+        }
+        stage.verify_contents().unwrap();
+        stage.verify_contents().unwrap();
+        assert_eq!(std::fs::read(&neighbor).unwrap(), b"original");
+    }
+    let entries: Vec<_> = scratch
+        .path()
+        .read_dir()
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(entries, [neighbor]);
+    println!("DM_LINUX_CI_OFFLINE_STAGE_PASS {image_len}");
 }

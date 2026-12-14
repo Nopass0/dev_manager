@@ -1,12 +1,14 @@
 //! Bounded, in-memory inspection of the canonical signed GNU/Linux release.
 use std::collections::TryReserveError;
 use std::io::{self, Read};
+use std::path::Path;
 
 use flate2::bufread::GzDecoder;
 use thiserror::Error;
 
 use crate::archive_check::VerifiedPayload;
 use crate::linux_image::{LinuxImageError, inspect_linux_gnu_release_member};
+use crate::offline_stage::{StageError, StagedCli, private_tempfile};
 use crate::release_plan::Target;
 
 const BLOCK: usize = 512;
@@ -46,6 +48,31 @@ impl InspectedLinuxGnuCli {
             return Err(LinuxArchiveError::Target);
         }
         inspect(payload.bytes()).map(Self)
+    }
+
+    /// Stage the exact inspected GNU/Linux CLI in a private scratch directory.
+    ///
+    /// `scratch` must be an existing absolute directory owned by the caller
+    /// throughout the operation. A symbolic link at the final component is
+    /// refused; existing ancestors are the caller's responsibility. The
+    /// returned handle exposes only length and a readback SHA-256 check, not
+    /// a filename or executable handle. Dropping it discards the staging file.
+    ///
+    /// # Errors
+    ///
+    /// Returns a staging or integrity error without touching the installation.
+    ///
+    /// ```no_run
+    /// use dm_installer::linux_archive::InspectedLinuxGnuCli;
+    /// fn offline_check(cli: InspectedLinuxGnuCli) -> Result<u64, Box<dyn std::error::Error>> {
+    ///     let scratch = tempfile::tempdir()?;
+    ///     let mut stage = cli.stage_in(scratch.path())?;
+    ///     stage.verify_contents()?;
+    ///     Ok(stage.image_len())
+    /// }
+    /// ```
+    pub fn stage_in(self, scratch: &Path) -> Result<StagedCli, StageError> {
+        StagedCli::write_stage(self.0, private_tempfile(scratch)?)
     }
 
     /// Borrow the same bytes that passed all checks.

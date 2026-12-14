@@ -32,6 +32,7 @@
 pub mod archive_check;
 pub mod linux_archive;
 pub mod linux_image;
+pub mod offline_stage;
 pub mod release_plan;
 pub mod scripts;
 pub mod signed_manifest;
