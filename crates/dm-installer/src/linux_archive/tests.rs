@@ -165,19 +165,26 @@ fn reads_trusted_linux_ci_archive_without_launching() {
     let neighbor = scratch.path().join("leave untouched");
     std::fs::write(&neighbor, b"original").unwrap();
     {
-        let mut stage = image.stage_in(scratch.path()).unwrap();
-        assert_eq!(stage.image_len(), image_len);
+        let second = InspectedLinuxGnuCli::from_payload(&payload).unwrap();
+        let mut first = image.stage_in(scratch.path()).unwrap();
+        let mut second = second.stage_in(scratch.path()).unwrap();
+        assert_eq!(first.image_len(), image_len);
+        assert_eq!(second.image_len(), image_len);
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(
-                stage.file_mut().metadata().unwrap().permissions().mode() & 0o111,
-                0
-            );
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            let a = first.file_mut().metadata().unwrap();
+            let b = second.file_mut().metadata().unwrap();
+            assert_eq!(a.permissions().mode() & 0o111, 0);
+            assert_eq!(b.permissions().mode() & 0o111, 0);
+            assert_ne!((a.dev(), a.ino()), (b.dev(), b.ino()), "independent files");
         }
-        stage.verify_contents().unwrap();
-        stage.verify_contents().unwrap();
+        first.verify_contents().unwrap();
+        second.verify_contents().unwrap();
+        drop(first);
+        second.verify_contents().unwrap();
         assert_eq!(std::fs::read(&neighbor).unwrap(), b"original");
+        println!("DM_LINUX_INDEPENDENT_OFFLINE_STAGES_PASS");
     }
     let entries: Vec<_> = scratch
         .path()

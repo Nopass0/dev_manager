@@ -179,5 +179,7 @@ comparing the inspected member with the original executable. The optional
 `stage_in` writes checked bytes to an anonymous temporary file in a private
 directory and rechecks the length and SHA-256 on the same handle. It returns
 no filename or execution handle. Closing the handle discards the file without
-touching neighboring files. It does not change PATH, install or run `dm`, and
+touching neighboring files. The GNU/Linux fixture also opens two staging handles
+for the same verified archive in one scratch directory and checks
+that closing the first handle leaves the other readable. It does not change PATH, install or run `dm`, and
 automatic updates remain off.
