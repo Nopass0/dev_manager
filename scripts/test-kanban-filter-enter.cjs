@@ -99,6 +99,21 @@ async function verify(url, cwd) {
       await first.press('End');
       await page.screenshot({path: process.env.DM_BOARD_FILTER_NAV_SCREENSHOT});
     }
+    const articles = page.locator('.card:not([hidden])');
+    const firstCard = articles.nth(0), secondCard = articles.nth(1);
+    await firstCard.focus();
+    await firstCard.press('ArrowDown');
+    assert.equal(await hasFocus(secondCard), true, 'card navigation must keep focus on the card');
+    await secondCard.press('Home');
+    assert.equal(await hasFocus(firstCard), true);
+    await firstCard.press('Shift+ArrowDown');
+    assert.equal(await hasFocus(firstCard), true);
+    await firstCard.press('End');
+    assert.equal(await hasFocus(secondCard), true);
+    await secondCard.press('Escape');
+    assert.equal(await hasFocus(search), true);
+    assert.equal(await search.inputValue(), 'match');
+    assert.equal(await page.locator('dialog[open]').count(), 0);
     await setQuery('no-such-result');
     await search.press('Shift+Enter');
     assert.equal(await hasFocus(search), true);

@@ -608,10 +608,14 @@ document.addEventListener('keydown', event => {
       event.defaultPrevented || event.repeat || event.isComposing ||
       event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
       !filtering || dragged || touchDrag || document.querySelector('dialog[open]')) return;
-  const selector = '.card:not([hidden]) .edit-card:not(:disabled)';
   const target = event.target;
-  if (!(target instanceof HTMLElement) || !target.matches(selector) ||
-      target !== document.activeElement) return;
+  if (!(target instanceof HTMLElement) || target !== document.activeElement) return;
+  const cards = '.card:not([hidden])';
+  const editButtons = cards + ' .edit-card:not(:disabled)';
+  // Keep the type of focus: reading the card and operating Edit are
+  // separate stops for a keyboard or assistive-technology user.
+  const selector = target.matches(cards) ? cards : editButtons;
+  if (!target.matches(selector)) return;
   event.preventDefault();
   if (event.key === 'Escape') {
     search.focus();
