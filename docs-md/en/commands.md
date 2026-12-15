@@ -26,7 +26,7 @@ A table of services and their status (`pending/starting/running/stopped/crashed/
 
 ## `dm board`
 
-If you use an input method (IME), Enter during composition does not create a card in the add-card field. Press Enter after confirming the text to save.
+If you use an input method (IME), Enter during composition does not save from either the add-card field or the edit-title field. Press Enter after confirming the text to save. Check the edit case with `DM_BINARY=./target/debug/dm node scripts/test-kanban-edit-composition.cjs`.
 
 The three columns are named landmarks. Each reports its card count and, when filtering, the visible count out of the total. The Chromium check is `DM_BINARY=./target/debug/dm node scripts/test-kanban-column-landmarks.cjs`.
 

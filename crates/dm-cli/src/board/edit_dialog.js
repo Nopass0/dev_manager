@@ -29,6 +29,10 @@ function bindEditDialog({save}) {
     (trigger.isConnected ? trigger : card?.querySelector('.edit-card') || document.getElementById('board-search')).focus();
   });
   title.addEventListener('input', update);
+  // Enter confirms an IME candidate here; only a later Enter saves.
+  title.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.isComposing) event.preventDefault();
+  });
   description.addEventListener('input', update);
   dialog.querySelector('form').addEventListener('submit', async event => {
     event.preventDefault();
