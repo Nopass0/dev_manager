@@ -194,7 +194,11 @@ exit "$1"
             assert_eq!(stdout.matches("CHILD_STDOUT_лес\r\n").count(), 1);
             assert_eq!(stderr.matches("CHILD_STDERR_предупреждение\r\n").count(), 1);
             assert!(!stdout.contains("CHILD_STDERR") && !stderr.contains("CHILD_STDOUT"));
-            assert_eq!(output.status.code(), Some(exit), "{name}: {stdout}\n{stderr}");
+            assert_eq!(
+                output.status.code(),
+                Some(exit),
+                "{name}: {stdout}\n{stderr}"
+            );
             if exit != 0 {
                 assert!(stderr.contains("кодом 37"), "{stderr}");
             }
