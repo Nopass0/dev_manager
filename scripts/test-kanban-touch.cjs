@@ -71,6 +71,21 @@ async function run(url, cwd) {
     assert.equal(await page.locator('.dragging,.drop-before,.drop-end').count(), 0);
     assert.deepEqual(posts, []);
 
+    // Hybrid devices can cancel a live touch drag with a physical keyboard.
+    // Releasing the still-held touch afterwards must not persist an old anchor.
+    const escapeFile = cwd && join(cwd, '.dm', 'board.json');
+    const beforeEscape = escapeFile && await readFile(escapeFile);
+    await act('touchStart', start);
+    await act('touchMove', before);
+    await page.locator('[data-id="t1"].drop-before').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.dragging,.drop-before,.drop-end').count(), 0,
+      'Escape must cancel the touch drag before its contact is released');
+    await act('touchEnd');
+    assert.deepEqual(posts, []);
+    await order('todo', ['Alpha', 'Beta']);
+    if (escapeFile) assert.deepEqual(await readFile(escapeFile), beforeEscape);
+
     // Leaving the columns clears the marker; release must not commit the
     // last valid anchor. Use actual viewport hit-testing of an empty gutter.
     const outside = await page.evaluate(() => {
@@ -158,7 +173,7 @@ async function run(url, cwd) {
     assert.deepEqual(posts, ['/api/move/t2/todo/t1', '/api/move/t1/doing/t3']);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     assert.deepEqual(errors, []);
-    console.log('PASS: mobile taps, touch and two-contact cancellation, outside drop, exact intra/cross-column anchors, reload, native scrolling');
+    console.log('PASS: mobile taps, touch, Escape and two-contact cancellation, outside drop, exact intra/cross-column anchors, reload, native scrolling');
   } finally {
     await browser.close();
   }

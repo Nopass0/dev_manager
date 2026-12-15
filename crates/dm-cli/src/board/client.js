@@ -308,6 +308,14 @@ function bindTouchHandle(handle, card) {
   }
 }
 
+// A physical keyboard can cancel a touch drag on a hybrid device.
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
+      !touchDrag || document.querySelector('dialog[open]')) return;
+  event.preventDefault();
+  finishTouchDrag();
+}, {capture: true});
+
 document.addEventListener('pointerdown', event => {
   if (event.pointerType === 'touch' && touchDrag && event.pointerId !== touchDrag.pointerId) {
     finishTouchDrag();
