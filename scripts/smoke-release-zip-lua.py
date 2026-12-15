@@ -86,6 +86,24 @@ assert(child.stdout == string.rep("o", 70001) .. ":stdout: ёж\\n")
 assert(child.stderr == string.rep("e", 70003) .. ":stderr: проверка\\n")
 log.info("PACKAGED_LUA_PIPE_CAPTURE_PASS")
 ''', encoding="utf-8")
+    (workspace / "interactive-eof.py").write_text(
+        "import sys\nfrom pathlib import Path\n"
+        "data = sys.stdin.buffer.read()\n"
+        "if data != b'first\\nsecond\\n': raise SystemExit(43)\n"
+        "Path('interactive-input-proof').write_bytes(data)\n"
+        "sys.stderr.buffer.write(b'INTERACTIVE_STDERR_NOT_FOR_LUA')\n"
+        "sys.stdout.buffer.write(b'EOF\\n' + b'x' * 150039 + b'last')\n"
+        "raise SystemExit(41)\n", encoding="utf-8",
+    )
+    (workspace / "interactive-eof.lua").write_text(f'''local p = proc_io.spawn("{python.name} interactive-eof.py")
+assert(p.write("first") and p.write("second"))
+assert(p.close_stdin() == true and p.close_stdin() == false)
+assert(p.write("should not arrive") == false)
+assert(p.read_line() == "EOF")
+assert(p.read_all() == string.rep("x", 150039) .. "last")
+assert(p.wait() == 41)
+log.info("PACKAGED_LUA_CLOSE_STDIN_PASS")
+''', encoding="utf-8")
     env_command = f'{python.name} env-probe.py'
     (workspace / "stdin-probe.py").write_text(
         "import sys\nsys.stdout.buffer.write(sys.stdin.buffer.read())\n",
@@ -144,6 +162,13 @@ log.info("PACKAGED_LUA_NEGATIVE_PASS")
     require(ok.returncode == 0 and b"PACKAGED_LUA_EXACT_PASS" in ok.stdout, "exact CLI output", ok)
     bulk = run("bulk.lua")
     require(bulk.returncode == 0 and b"PACKAGED_LUA_PIPE_CAPTURE_PASS" in bulk.stdout, "bulk pipes", bulk)
+    eof_stream = run("interactive-eof.lua")
+    require(eof_stream.returncode == 0 and b"PACKAGED_LUA_CLOSE_STDIN_PASS" in eof_stream.stdout,
+            "interactive EOF before large stdout", eof_stream)
+    require(b"INTERACTIVE_STDERR_NOT_FOR_LUA" not in eof_stream.stdout + eof_stream.stderr,
+            "interactive stderr remains discarded", eof_stream)
+    require((workspace / "interactive-input-proof").read_bytes() == b"first\nsecond\n",
+            "interactive stdin bytes")
     # Verify the very same probe returns its input outside dm.
     caller_input = b"caller input sentinel"
     direct = subprocess.run([python, "stdin-probe.py"], cwd=workspace, env=env, input=caller_input,

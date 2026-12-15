@@ -129,7 +129,7 @@ struct ProcState {
 fn register_proc_io(lua: &Lua) -> LuaResult<()> {
     let m = lua.create_table()?;
 
-    // proc_io.spawn(cmd) — таблица-процесс с write/read_line/wait/kill.
+    // proc_io.spawn(cmd) — таблица-процесс с write/close_stdin/read_line/read_all/wait/kill.
     m.set(
         "spawn",
         lua.create_function(|lua, cmd: String| {
@@ -164,6 +164,16 @@ fn register_proc_io(lua: &Lua) -> LuaResult<()> {
                     } else {
                         Ok(false)
                     }
+                })?,
+            )?;
+
+            // Send EOF independently so a caller can drain stdout before waiting.
+            let st = state.clone();
+            proc.set(
+                "close_stdin",
+                lua.create_function(move |_, ()| {
+                    let mut guard = st.lock().unwrap();
+                    Ok(guard.stdin.take().is_some())
                 })?,
             )?;
 

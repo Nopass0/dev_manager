@@ -148,6 +148,30 @@ log.info("PROC_IO_PAIRED_HANDLES_PASS")
 """
 
 
+CLOSE_INPUT_CHILD = r"""import pathlib, sys
+payload = sys.stdin.buffer.read()
+assert payload == "сначала\nпотом\n".encode()
+pathlib.Path("received before eof.txt").write_bytes(payload)
+sys.stderr.write("PROC_IO_CLOSE_INPUT_STDERR_ONLY\n")
+sys.stdout.buffer.write("получен EOF\n".encode() + b"x" * 150039 + "хвост🙂".encode())
+raise SystemExit(41)
+"""
+LUA_CLOSE_INPUT = r"""
+local p = proc_io.spawn([[exec /usr/bin/python3 "./close input child.py"]])
+assert(p.write("сначала"))
+assert(p.write("потом"))
+assert(p.close_stdin() == true)
+assert(p.close_stdin() == false)
+assert(p.write("should not be sent") == false)
+assert(p.read_line() == "получен EOF")
+assert(p.read_all() == string.rep("x", 150039) .. "хвост🙂")
+assert(p.read_all() == "")
+assert(p.wait() == 41)
+assert(p.close_stdin() == false)
+log.info("PROC_IO_CLOSE_INPUT_BEFORE_DRAIN_PASS")
+"""
+
+
 KILL_CHILD = r"""import os, pathlib, time
 print(os.getpid(), flush=True)
 time.sleep(4)
@@ -190,6 +214,8 @@ def verify(bin_path: Path) -> None:
         (workspace / "fixture closed stdout.lua").write_text(LUA_CLOSED_STDOUT, encoding="utf8")
         (workspace / "paired child.py").write_text(PAIRED_CHILD, encoding="utf8")
         (workspace / "fixture paired.lua").write_text(LUA_PAIRED, encoding="utf8")
+        (workspace / "close input child.py").write_text(CLOSE_INPUT_CHILD, encoding="utf8")
+        (workspace / "fixture close input.lua").write_text(LUA_CLOSE_INPUT, encoding="utf8")
         (workspace / "child to terminate.py").write_text(KILL_CHILD, encoding="utf8")
         (workspace / "fixture kill.lua").write_text(LUA_KILL, encoding="utf8")
         (workspace / "fixture one.lua").write_text(LUA, encoding="utf8")
@@ -244,6 +270,12 @@ def verify(bin_path: Path) -> None:
         assert (workspace / "left result.txt").read_bytes() == "left первый\n".encode()
         assert (workspace / "right result.txt").read_bytes() == "right первый\nright второй\n".encode()
         print("DM_PACKAGED_LUA_PAIRED_HANDLES_PASS", "distinct exit codes and stdout; sibling stayed writable")
+
+        closed_input = run("fixture close input.lua")
+        assert closed_input.returncode == 0 and "PROC_IO_CLOSE_INPUT_BEFORE_DRAIN_PASS" in closed_input.stdout, closed_input
+        assert "PROC_IO_CLOSE_INPUT_STDERR_ONLY" not in closed_input.stdout + closed_input.stderr
+        assert (workspace / "received before eof.txt").read_bytes() == "сначала\nпотом\n".encode()
+        print("DM_PACKAGED_LUA_CLOSE_INPUT_BEFORE_DRAIN_PASS", "exact EOF input; 150039 stdout bytes plus UTF-8; child exit 41")
 
         if sys.platform == "linux" and Path("/proc/self/stat").is_file():
             killed = run("fixture kill.lua")

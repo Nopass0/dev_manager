@@ -4,6 +4,7 @@ if [[ $# -ne 1 || ! -x ${1:-} ]]; then
     echo "usage: $0 <built dm binary>" >&2
     exit 2
 fi
+fixtures=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 bin=$(realpath "$1"); tmp=$(mktemp -d); trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 tmp=$(pwd -P)
@@ -134,4 +135,5 @@ test ! -e dry-wrote
 printf 'dm_os.sleep(15000)\n' > slow.lua
 set +e; timeout 1 "$bin" lua slow.lua >out 2>err; code=$?; set -e
 test "$code" = 124
+python3 -B "$fixtures/smoke-lua-proc-io.py" "$bin"
 echo DEV_UPDATE_LUA_SMOKE_PASS

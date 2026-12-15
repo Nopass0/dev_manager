@@ -91,14 +91,16 @@ the direct child by signal, call `p.wait()` to reap it; it returns `-1`.
 This does not promise to terminate descendants or impose a read deadline.
 
 For a child that can finish without stdin EOF and may produce more than
-the pipe can hold, drain stdout before calling `wait()`. A child that
-needs both stdin EOF and a large stdout drain requires a different API.
+the pipe can hold, drain stdout before calling `wait()`. If the child emits
+a large reply only after input EOF, call `p.close_stdin()`, then `p.read_all()`,
+then `p.wait()`. Closing input returns true once and false once closed;
+it does not wait for the child or close stdout.
 
 `proc_io.read_line()` retains leading whitespace but trims all trailing
 whitespace, not only LF or CRLF. A blank line and end-of-stream both
 return the empty string. Use a known reply count when empty replies
 are significant. `write(line)` adds a newline and returns false after
-`wait()` has closed the input.
+`close_stdin()` or `wait()` has closed the input.
 
 On Linux, run the isolated fixture with a trusted existing binary:
 `python3 scripts/smoke-lua-proc-io.py /path/to/dm`. The two-child case checks that waiting on one process closes only its stdin; the other child still accepts another line.

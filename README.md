@@ -117,7 +117,7 @@ dmx my-alias                     # run aliases via shortcut
 | `dm_ctx` | full project context (config, services) |
 | `svc` | start/stop/restart/add/remove services |
 | `proc` | list/find/kill processes, memory RSS |
-| `proc_io` | interactive stdin/stdout with spawned apps |
+| `proc_io` | interactive stdin/stdout with spawned apps; close stdin separately with `p.close_stdin()` |
 | `net` | TCP client (connect/send/recv, port check) |
 | `json` | encode/decode JSON |
 | `auto` | **keyboard, mouse, screenshots, windows** |
