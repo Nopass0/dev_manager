@@ -20,7 +20,7 @@ async function verify(url) {
     const search = page.getByRole('searchbox');
     const refresh = page.locator('#board-refresh');
     const hasFocus = el => el.evaluate(node => document.activeElement === node);
-    assert.equal(await search.getAttribute('aria-keyshortcuts'), 'Control+Shift+F');
+    assert.equal(await search.getAttribute('aria-keyshortcuts'), 'Control+Shift+F Enter Shift+Enter');
 
     await search.fill('Fir');
     await refresh.focus();

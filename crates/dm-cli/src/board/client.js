@@ -562,15 +562,16 @@ clearFilters.addEventListener('click', () => {
   onFilterChanged();
   search.focus();
 });
-function focusFirstResult() {
+function focusResult(last = false) {
   if (!filtering || dragged || touchDrag || document.querySelector('dialog[open]')) return false;
   // Read current rows: a refresh can replace their actual nodes.
-  const first = document.querySelector('.card:not([hidden]) .edit-card:not(:disabled)');
-  if (!first) return false;
-  first.focus();
+  const results = document.querySelectorAll('.card:not([hidden]) .edit-card:not(:disabled)');
+  const target = results[last ? results.length - 1 : 0];
+  if (!target) return false;
+  target.focus();
   return true;
 }
-jumpResults.addEventListener('click', focusFirstResult);
+jumpResults.addEventListener('click', () => focusResult());
 search.addEventListener('keydown', event => {
   if (event.isComposing || event.defaultPrevented) return;
   if (event.key === 'Escape' && search.value) {
@@ -580,8 +581,8 @@ search.addEventListener('keydown', event => {
     return;
   }
   if (event.key !== 'Enter' || event.repeat || event.altKey || event.ctrlKey ||
-      event.shiftKey || event.metaKey) return;
-  if (focusFirstResult()) event.preventDefault();
+      event.metaKey) return;
+  if (focusResult(event.shiftKey)) event.preventDefault();
 });
 
 // Move focus without moving cards or changing filters.

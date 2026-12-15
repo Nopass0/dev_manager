@@ -32,7 +32,10 @@ async function verify(url, cwd) {
     await priority.selectOption('0');
     assert.equal(await search.inputValue(), '');
     assert.equal(await jump.isEnabled(), true);
+    const last = page.locator('.card:not([hidden]) .edit-card').last();
     await search.press('Shift+Enter');
+    assert.equal(await hasFocus(last), true, 'Shift+Enter must focus the last visible result');
+    await last.press('Escape');
     assert.equal(await hasFocus(search), true);
     await search.press('Enter');
     assert.equal(await hasFocus(result), true);
@@ -62,6 +65,11 @@ async function verify(url, cwd) {
     assert.equal(await page.locator('.card', {hasText: 'Hidden'}).isVisible(), false);
     const first = visible.nth(0), second = visible.nth(1);
     assert.equal(await hasFocus(first), true);
+    await first.press('Escape');
+    await search.press('Shift+Enter');
+    assert.equal(await hasFocus(second), true);
+    await second.press('Escape');
+    await search.press('Enter');
     await first.press('ArrowUp');
     assert.equal(await hasFocus(first), true);
     await first.press('Shift+ArrowDown');
@@ -91,6 +99,10 @@ async function verify(url, cwd) {
       await first.press('End');
       await page.screenshot({path: process.env.DM_BOARD_FILTER_NAV_SCREENSHOT});
     }
+    await setQuery('no-such-result');
+    await search.press('Shift+Enter');
+    assert.equal(await hasFocus(search), true);
+    assert.equal(await jump.isEnabled(), false);
     await setQuery('');
     await result.focus();
     await result.press('End');
@@ -100,7 +112,7 @@ async function verify(url, cwd) {
     assert.deepEqual(await readBoard(), before);
     assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
-    console.log('PASS: priority-only Enter focuses the first result, arrows and Home/End skip hidden cards and Escape preserves filters; no writes or reorder');
+    console.log('PASS: Enter and Shift+Enter focus the first and last filtered result, arrows and Home/End skip hidden cards and Escape preserves filters; no writes or reorder');
   } finally {
     await browser.close();
   }
