@@ -129,7 +129,10 @@ fn required_and_duplicate_json_fields_are_rejected() {
 fn newest_release_requires_one_uploaded_raw_ed25519_signature() {
     const NAME: &str = "dm-release-manifest.json.sig";
     let valid = new_record("v1.2.0");
-    assert_eq!(plan(&[valid.clone()]).unwrap().unwrap().tag, "v1.2.0");
+    assert_eq!(
+        plan(std::slice::from_ref(&valid)).unwrap().unwrap().tag,
+        "v1.2.0"
+    );
     let older = new_record("v1.1.0");
     let invalid = Err(ReleaseListError::Policy(
         LatestReviewError::UnreviewableLatest(PlanError::MissingOrInvalidAsset(NAME)),
