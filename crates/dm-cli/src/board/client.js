@@ -604,7 +604,7 @@ search.addEventListener('keydown', event => {
 
 // Move focus without moving cards or changing filters.
 document.addEventListener('keydown', event => {
-  if (!['Escape', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key) ||
+  if (!['Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key) ||
       event.defaultPrevented || event.repeat || event.isComposing ||
       event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
       !filtering || dragged || touchDrag || document.querySelector('dialog[open]')) return;
@@ -617,14 +617,17 @@ document.addEventListener('keydown', event => {
     search.focus();
     return;
   }
-  if (event.key === 'PageUp' || event.key === 'PageDown') {
+  const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+  if (horizontal || event.key === 'PageUp' || event.key === 'PageDown') {
     const current = columns.indexOf(target.closest('.column'));
     if (current < 0) return;
-    const step = event.key === 'PageDown' ? 1 : -1;
+    const withinColumn = horizontal ?
+      Array.from(columns[current].querySelectorAll(selector)).indexOf(target) : 0;
+    const step = event.key === 'PageDown' || event.key === 'ArrowRight' ? 1 : -1;
     for (let i = current + step; i >= 0 && i < columns.length; i += step) {
-      const first = columns[i].querySelector(selector);
-      if (first) {
-        first.focus();
+      const matches = columns[i].querySelectorAll(selector);
+      if (matches.length) {
+        matches[Math.min(Math.max(0, withinColumn), matches.length - 1)].focus();
         break;
       }
     }
