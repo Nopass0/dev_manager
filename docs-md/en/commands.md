@@ -84,7 +84,9 @@ appends the newline; `p.read_all()` blocks until stdout reaches EOF.
 `p.wait()` closes stdin and returns the child exit status, which does
 not change the enclosing Lua command status unless the script raises
 an error. Use `dm_os.exec` for capturing stdout and stderr separately
-from noninteractive commands. `proc_io.read_all` has no built-in deadline.
+from noninteractive commands. `proc_io.read_all` has no built-in deadline. EOF belongs to stdout, not
+to the process: a child can close stdout, still receive stdin, and exit later.
+Use `p.wait()` to obtain the exit code.
 
 For a child that can finish without stdin EOF and may produce more than
 the pipe can hold, drain stdout before calling `wait()`. A child that

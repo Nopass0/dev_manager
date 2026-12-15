@@ -196,7 +196,7 @@ fn register_proc_io(lua: &Lua) -> LuaResult<()> {
                 })?,
             )?;
 
-            // :read_all() — прочитать весь доступный вывод (неблокирующая эвристика).
+            // :read_all() — блокирующее чтение stdout до EOF, без собственного тайм-аута.
             let st = state.clone();
             proc.set(
                 "read_all",
@@ -204,7 +204,7 @@ fn register_proc_io(lua: &Lua) -> LuaResult<()> {
                     let mut guard = st.lock().unwrap();
                     if let Some(ref mut stdout) = guard.stdout {
                         let mut buf = String::new();
-                        // Читаем с таймаутом через read_to_string (до EOF).
+                        // EOF на stdout не означает, что дочерний процесс уже завершился.
                         let _ = stdout.read_to_string(&mut buf);
                         Ok(buf)
                     } else {

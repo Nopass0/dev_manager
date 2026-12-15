@@ -91,6 +91,25 @@ log.info("PROC_IO_EXACT_LINE_BOUNDARIES_PASS")
 """
 
 
+CLOSED_STDOUT_CHILD = r"""import os, pathlib, sys
+os.write(1, "ответ до закрытия\r\n  ".encode())
+os.close(1)
+reply = sys.stdin.buffer.readline()
+if reply != "подтверждение после EOF\n".encode():
+    os._exit(4)
+pathlib.Path("after stdout EOF.txt").write_bytes(reply)
+os._exit(29)
+"""
+LUA_CLOSED_STDOUT = r"""
+local p = proc_io.spawn([[exec /usr/bin/python3 "./closed stdout child.py"]])
+assert(p.read_all() == "ответ до закрытия\r\n  ")
+assert(p.read_all() == "")
+assert(p.write("подтверждение после EOF"))
+assert(p.wait() == 29)
+log.info("PROC_IO_STDOUT_EOF_BEFORE_PROCESS_EXIT_PASS")
+"""
+
+
 def verify(bin_path: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="dm-lua-proc-io-") as temp:
         base = Path(temp).resolve()
@@ -111,6 +130,8 @@ def verify(bin_path: Path) -> None:
         (workspace / "fixture bulk.lua").write_text(LUA_BULK, encoding="utf8")
         (workspace / "interactive child.py").write_text(INTERACTIVE_CHILD, encoding="utf8")
         (workspace / "fixture interactive.lua").write_text(LUA_INTERACTIVE, encoding="utf8")
+        (workspace / "closed stdout child.py").write_text(CLOSED_STDOUT_CHILD, encoding="utf8")
+        (workspace / "fixture closed stdout.lua").write_text(LUA_CLOSED_STDOUT, encoding="utf8")
         (workspace / "fixture one.lua").write_text(LUA, encoding="utf8")
         (workspace / "fixture slow.lua").write_text(LUA_SLOW, encoding="utf8")
         (workspace / "fixture escalate.lua").write_text(LUA + '\nerror("INTENTIONAL_LUA_RAISE")\n', encoding="utf8")
@@ -150,6 +171,12 @@ def verify(bin_path: Path) -> None:
         assert "PROC_IO_INTERACTIVE_STDERR_ONLY" not in interactive.stdout + interactive.stderr
         assert interactive_fixture.read_bytes() == original_interactive
         print("DM_PACKAGED_LUA_LINE_BOUNDARIES_PASS", "two replies, trailing whitespace, blank line and EOF")
+
+        closed_stdout = run("fixture closed stdout.lua")
+        assert closed_stdout.returncode == 0, closed_stdout
+        assert "PROC_IO_STDOUT_EOF_BEFORE_PROCESS_EXIT_PASS" in closed_stdout.stdout
+        assert (workspace / "after stdout EOF.txt").read_bytes() == "подтверждение после EOF\n".encode()
+        print("DM_PACKAGED_LUA_STDOUT_EOF_BEFORE_EXIT_PASS", "child still accepts input after closing stdout")
 
         explicit = run("fixture escalate.lua")
         assert explicit.returncode == 1 and "INTENTIONAL_LUA_RAISE" in explicit.stderr, explicit
