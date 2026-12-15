@@ -200,16 +200,16 @@ fn register_proc_io(lua: &Lua) -> LuaResult<()> {
             let st = state.clone();
             proc.set(
                 "read_all",
-                lua.create_function(move |_, ()| {
-                    let mut guard = st.lock().unwrap();
-                    if let Some(ref mut stdout) = guard.stdout {
-                        let mut buf = String::new();
-                        // Читаем с таймаутом через read_to_string (до EOF).
-                        let _ = stdout.read_to_string(&mut buf);
-                        Ok(buf)
-                    } else {
-                        Ok(String::new())
+                lua.create_function(move |lua, ()| {
+                    let mut bytes = Vec::new();
+                    if let Some(stdout) = st.lock().unwrap().stdout.as_mut() {
+                        // Stdout is a byte stream; Lua strings can contain every byte.
+                        stdout
+                            .read_to_end(&mut bytes)
+                            .map_err(|err| mlua::Error::RuntimeError(format!("read_all: {err}")))?;
                     }
+                    // EOF on stdout does not signal that the child has exited.
+                    lua.create_string(bytes)
                 })?,
             )?;
 

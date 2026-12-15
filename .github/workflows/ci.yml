@@ -55,6 +55,15 @@ jobs:
 
       - name: Test
         run: cargo test --workspace
+      - name: Verify Lua child stdout bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python scripts/smoke-lua-binary-stdout.py target/debug/dm.exe
+          else
+            python3 scripts/smoke-lua-binary-stdout.py target/debug/dm
+          fi
 
   build-release:
     name: Release build (${{ matrix.os }})
