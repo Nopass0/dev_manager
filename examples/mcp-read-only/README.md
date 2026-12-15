@@ -17,4 +17,8 @@ application execution or network listener is enabled.
   `src/fixture.rs:1:11` and `src/fixture.rs:4:5`.
 - `project.markers`, `{"id":"label"}`: range / диапазон `src/fixture.rs:3–5`.
 
+Each stdio process keeps its own startup snapshot. Restart a server to see source edits; any still-open server keeps its previous snapshot and options.
+
+У каждого процесса stdio свой снимок исходников на момент запуска. Чтобы увидеть правки, перезапустите сервер; уже работающий экземпляр сохранит прежний снимок и параметры.
+
 Run / Проверка: `python scripts/test-mcp-client.py path/to/dm`.

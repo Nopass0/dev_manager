@@ -567,6 +567,7 @@ async def check(binary: Path) -> None:
         await check_search_limit_boundary(binary, Path(temp), env)
         await check_literal_match_boundaries(binary, Path(temp), env)
         await check_concurrent_metadata_reads(binary, Path(temp), env)
+        await check_independent_snapshot_generations(binary, Path(temp), env)
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
 
 
@@ -788,6 +789,63 @@ async def check_concurrent_metadata_reads(binary: Path, root: Path, env: dict[st
             assert {tool.name for tool in (await session.list_tools()).tools} == set(tools)
     assert all((project / name).read_bytes() == content for name, content in files.items())
     print("DM_MCP_CONCURRENT_METADATA_RESPONSES_PASS")
+
+
+async def check_independent_snapshot_generations(binary: Path, root: Path,
+                                                 env: dict[str, str]) -> None:
+    """A reconnect snapshots current source and never changes an open session."""
+    project = root / "обновление снимка"
+    project.mkdir()
+    name = "пример с пробелом.rs"
+    path = project / name
+    original = "old label\r\n".encode("utf-8")
+    edited = "ёж résumé\r\nnew label\r\n".encode("utf-8")
+    path.write_bytes(original)
+    args = ["mcp", "serve", "--workspace", str(project), "--source", name]
+    old_params = StdioServerParameters(command=str(binary), args=args, env=env)
+    newer_params = StdioServerParameters(command=str(binary),
+                                        args=[*args, "--allow-source-read"], env=env)
+
+    async def find(session, query, positions):
+        result = await session.call_tool("code.search", {"query": query, "sourceId": name})
+        expected = {"matches": [{"path": name, "line": line, "column": column}
+                                for line, column in positions], "truncated": False}
+        assert not result.isError
+        assert result.structuredContent == expected
+        assert json.loads(result.content[0].text) == expected
+
+    async with stdio_client(old_params) as (old_read, old_write):
+        async with ClientSession(old_read, old_write) as old:
+            await old.initialize()
+            await validate_project_info(old, project, 1)
+            await find(old, "old label", [(1, 1)])
+            path.write_bytes(edited)
+            async with stdio_client(newer_params) as (new_read, new_write):
+                async with ClientSession(new_read, new_write) as new:
+                    await new.initialize()
+                    await validate_project_info(new, project, 1, sources=True)
+                    assert {tool.name for tool in (await old.list_tools()).tools} == {
+                        "project.info", "code.search",
+                    }
+                    assert {tool.name for tool in (await new.list_tools()).tools} == {
+                        "project.info", "code.search", "code.read",
+                    }
+                    await asyncio.gather(find(old, "old label", [(1, 1)]),
+                                         find(old, "new label", []),
+                                         find(new, "old label", []),
+                                         find(new, "new label", [(2, 1)]))
+                    read = await new.call_tool("code.read", {"path": name, "start": 1, "count": 2})
+                    expected = {"path": name, "lines": [
+                        {"number": 1, "text": "ёж résumé"}, {"number": 2, "text": "new label"},
+                    ]}
+                    assert not read.isError
+                    assert read.structuredContent == expected
+                    assert json.loads(read.content[0].text) == expected
+                    assert path.read_bytes() == edited
+            await find(old, "old label", [(1, 1)])
+            await find(old, "new label", [])
+    assert path.read_bytes() == edited
+    print("DM_MCP_INDEPENDENT_STARTUP_SNAPSHOTS_PASS")
 
 
 if __name__ == "__main__":
