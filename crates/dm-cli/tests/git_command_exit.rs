@@ -223,3 +223,43 @@ fn mixed_rebase_preserves_a_real_conflict_for_manual_resolution() {
     assert!(f.git(&second, &["status", "--porcelain"]).is_empty());
     assert_eq!(mixed.status.code(), Some(1), "{mixed:?}");
 }
+
+#[test]
+fn branch_reports_checked_out_worktree_failure_and_still_switches_other_repo() {
+    let f = Fixture::new();
+    let first = f.0.join("first");
+    let second = f.0.join("second");
+    let occupied = f.0.join("occupied checkout");
+    f.git(
+        &first,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "../occupied checkout",
+            "target",
+        ],
+    );
+    let before = f.heads();
+    let occupied_before = f.git(&occupied, &["rev-parse", "HEAD"]);
+
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_dm"));
+    f.env(&mut cmd);
+    let mixed = cmd
+        .current_dir(&f.0)
+        .env("NO_COLOR", "1")
+        .args(["git", "branch", "target"])
+        .output()
+        .expect("run actual dm");
+    let out = String::from_utf8_lossy(&mixed.stdout);
+    assert!(out.contains("1/2") && out.contains('✓') && out.contains('✗'));
+    assert_eq!(f.heads(), before);
+    assert_eq!(f.git(&first, &["branch", "--show-current"]), b"fixture\n");
+    assert_eq!(f.git(&second, &["branch", "--show-current"]), b"target\n");
+    assert_eq!(f.git(&occupied, &["branch", "--show-current"]), b"target\n");
+    assert_eq!(f.git(&occupied, &["rev-parse", "HEAD"]), occupied_before);
+    for path in [&first, &second, &occupied] {
+        assert!(f.git(path, &["status", "--porcelain"]).is_empty());
+    }
+    assert_eq!(mixed.status.code(), Some(1), "{mixed:?}");
+}
