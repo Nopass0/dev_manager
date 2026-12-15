@@ -173,7 +173,7 @@ async def check(binary: Path) -> None:
                 invalid = await session.call_tool("code.search", {"query": "", "limit": 0})
                 assert invalid.isError
         second = workspace / "src" / "with space.rs"
-        second.write_bytes(b"nothing\r\nneedle\r\n")
+        second.write_bytes(b"nothing\r\nneedle\r\n// literal a+b and A+B\r\n")
         scoped = StdioServerParameters(
             command=str(binary),
             args=[*process.args, "--source", "src/with space.rs"],
@@ -189,6 +189,16 @@ async def check(binary: Path) -> None:
                     "matches": [{"path": "src/with space.rs", "line": 2, "column": 1}],
                     "truncated": False,
                 }
+                for literal, expected_column in (("a+b", 12), ("A+B", 20), ("a.b", None)):
+                    response = await session.call_tool("code.search", {
+                        "query": literal, "sourceId": "src/with space.rs",
+                    })
+                    assert not response.isError
+                    hits = ([] if expected_column is None else [
+                        {"path": "src/with space.rs", "line": 3, "column": expected_column},
+                    ])
+                    assert response.structuredContent == {"matches": hits, "truncated": False}
+                    assert json.loads(response.content[0].text) == response.structuredContent
                 second.write_text("modified after startup", encoding="utf-8")
                 repeated = await session.call_tool("code.search", {
                     "query": "needle", "sourceId": "src/with space.rs",
