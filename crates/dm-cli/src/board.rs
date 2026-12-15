@@ -391,9 +391,21 @@ fn render_html() -> String {
 <p id="message" role="status" aria-live="polite"></p>
 <button id="board-refresh" type="button" hidden>Обновить доску</button>
 <div class="board">
-  <div class="column col-todo" data-status="todo"><h2>▢ Todo<span class="column-count">0</span></h2><div id="todo"></div><p class="column-empty" hidden></p></div>
-  <div class="column col-doing" data-status="doing"><h2>◐ In Progress<span class="column-count">0</span></h2><div id="doing"></div><p class="column-empty" hidden></p></div>
-  <div class="column col-done" data-status="done"><h2>✓ Done<span class="column-count">0</span></h2><div id="done"></div><p class="column-empty" hidden></p></div>
+  <section class="column col-todo" data-status="todo" aria-labelledby="column-todo-title" aria-describedby="column-todo-count">
+    <h2 id="column-todo-title"><span aria-hidden="true">▢ </span>Todo<span class="column-count" aria-hidden="true">0</span></h2>
+    <span id="column-todo-count" class="column-count-description" hidden></span>
+    <div id="todo"></div><p class="column-empty" hidden></p>
+  </section>
+  <section class="column col-doing" data-status="doing" aria-labelledby="column-doing-title" aria-describedby="column-doing-count">
+    <h2 id="column-doing-title"><span aria-hidden="true">◐ </span>In Progress<span class="column-count" aria-hidden="true">0</span></h2>
+    <span id="column-doing-count" class="column-count-description" hidden></span>
+    <div id="doing"></div><p class="column-empty" hidden></p>
+  </section>
+  <section class="column col-done" data-status="done" aria-labelledby="column-done-title" aria-describedby="column-done-count">
+    <h2 id="column-done-title"><span aria-hidden="true">✓ </span>Done<span class="column-count" aria-hidden="true">0</span></h2>
+    <span id="column-done-count" class="column-count-description" hidden></span>
+    <div id="done"></div><p class="column-empty" hidden></p>
+  </section>
 </div>
 <dialog id="move-dialog" aria-labelledby="move-title" aria-describedby="move-subject">
   <form>

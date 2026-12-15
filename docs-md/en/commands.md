@@ -26,6 +26,8 @@ A table of services and their status (`pending/starting/running/stopped/crashed/
 
 ## `dm board`
 
+The three columns are named landmarks. Each reports its card count and, when filtering, the visible count out of the total. The Chromium check is `DM_BINARY=./target/debug/dm node scripts/test-kanban-column-landmarks.cjs`.
+
 Card action buttons expose the card title as an accessible description without changing the action name. The Chromium accessibility-tree check is `DM_BINARY=./target/debug/dm node scripts/test-kanban-action-context.cjs`.
 
 You can type the next title while a card saves. The submit button prevents duplicate requests; once the first response arrives, only its unchanged text is cleared. The legacy-board browser check holds a real POST and verifies both cards survive a reload exactly once.

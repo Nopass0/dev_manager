@@ -122,6 +122,11 @@ function filterCards() {
     const counter = column.querySelector('.column-count');
     const count = filtering ? `${shown}/${cards.length}` : String(cards.length);
     if (counter.textContent !== count) counter.textContent = count;
+    const countDescription = column.querySelector('.column-count-description');
+    const description = !loaded ? '' : filtering
+      ? `Показано карточек: ${shown} из ${cards.length}`
+      : `Карточек: ${cards.length}`;
+    if (countDescription.textContent !== description) countDescription.textContent = description;
     const empty = column.querySelector('.column-empty');
     const emptyHidden = !loaded || shown > 0;
     if (empty.hidden !== emptyHidden) empty.hidden = emptyHidden;
