@@ -11,6 +11,7 @@ The stdio process opens no port and executes no tools or project configuration.
 literal, case-sensitive matches, without snippets. Columns count Unicode scalar
 values: an emoji outside the BMP counts once and a combining mark separately.
 Precomposed and decomposed spellings are distinct literal queries.
+Punctuation is literal (for example, `.*` searches for a dot and an asterisk). Results within one line never overlap: `aa` in `aaaaa` matches columns 1 and 3. The final line is searchable with or without a trailing newline.
 They are not UTF-8 byte offsets, UTF-16 offsets, or visual columns. The max result count is 100; the
 default is 20. Restart to refresh the snapshot after code changes.
 

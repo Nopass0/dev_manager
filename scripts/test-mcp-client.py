@@ -565,6 +565,7 @@ async def check(binary: Path) -> None:
         assert source.read_bytes() == expected and long_source.read_bytes() == source_fixture
         await check_independent_snapshots(binary, Path(temp), env)
         await check_search_limit_boundary(binary, Path(temp), env)
+        await check_literal_match_boundaries(binary, Path(temp), env)
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
 
 
@@ -699,6 +700,51 @@ async def check_search_limit_boundary(binary: Path, root: Path, env: dict[str, s
                          [{"path": second, "line": 1, "column": 1}], False)
     assert all((project / name).read_bytes() == content for name, content in fixtures.items())
     print("DM_MCP_EXACT_SEARCH_LIMIT_PASS")
+
+
+async def check_literal_match_boundaries(binary: Path, root: Path, env: dict[str, str]) -> None:
+    """Exercise literal punctuation, non-overlapping matches and EOF through stdio."""
+    project = root / "literal and eof"
+    project.mkdir()
+    name = "границы поиска.rs"
+    source = project / name
+    original = "é🔧 .* .*\r\naaaaa\r\nend .*".encode("utf-8")
+    source.write_bytes(original)
+    params = StdioServerParameters(
+        command=str(binary),
+        args=["mcp", "serve", "--workspace", str(project), "--source", name],
+        env=env,
+    )
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+            assert set(tools) == {"project.info", "code.search"}
+            schema = tools["code.search"].outputSchema
+            assert schema is not None
+            Draft202012Validator.check_schema(schema)
+            validator = Draft202012Validator(schema)
+
+            async def expect(query, positions, extra=None, truncated=False):
+                answer = await session.call_tool("code.search", {
+                    "query": query, "sourceId": name, **(extra or {}),
+                })
+                expected = {"matches": [
+                    {"path": name, "line": line, "column": column}
+                    for line, column in positions
+                ], "truncated": truncated}
+                assert not answer.isError
+                assert answer.structuredContent == expected
+                assert json.loads(answer.content[0].text) == expected
+                validator.validate(answer.structuredContent)
+
+            await expect(".*", [(1, 4), (1, 7), (3, 5)])
+            await expect("aa", [(2, 1), (2, 3)])
+            await expect("aa", [(2, 1)], {"limit": 1}, truncated=True)
+            await expect("aa", [(2, 1), (2, 3)], {"limit": 2})
+            await expect(".*", [(3, 5)], {"lineRange": {"start": 3, "end": 3}, "limit": 1})
+    assert source.read_bytes() == original
+    print("DM_MCP_LITERAL_MATCH_BOUNDARIES_PASS")
 
 
 if __name__ == "__main__":
