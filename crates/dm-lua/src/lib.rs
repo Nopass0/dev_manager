@@ -423,10 +423,7 @@ fn register_os(lua: &Lua) -> LuaResult<()> {
 
     // os.exec(cmd) — выполнить команду, вернуть { code, stdout, stderr }
     let exec = lua.create_function(|lua, cmd: String| {
-        let out = std::process::Command::new(shell_program())
-            .arg(shell_flag())
-            .arg(&cmd)
-            .output();
+        let out = lua_shell_command(&cmd).output();
         match out {
             Ok(o) => {
                 let t = lua.create_table()?;
@@ -442,10 +439,7 @@ fn register_os(lua: &Lua) -> LuaResult<()> {
 
     // os.spawn(cmd) — запустить программу не дожидаясь, вернуть pid
     let spawn = lua.create_function(|_, cmd: String| {
-        let child = std::process::Command::new(shell_program())
-            .arg(shell_flag())
-            .arg(&cmd)
-            .spawn();
+        let child = lua_shell_command(&cmd).spawn();
         match child {
             Ok(c) => Ok(c.id()),
             Err(e) => Err(mlua::Error::RuntimeError(format!("spawn failed: {e}"))),
@@ -737,10 +731,7 @@ fn register_dm(lua: &Lua) -> LuaResult<()> {
             .map(|p| p.display().to_string())
             .unwrap_or_else(|_| "dm".to_string());
         let full = format!("{exe} {args}");
-        let out = std::process::Command::new(shell_program())
-            .arg(shell_flag())
-            .arg(&full)
-            .output();
+        let out = lua_shell_command(&full).output();
         match out {
             Ok(o) => {
                 let t = lua.create_table()?;
@@ -760,12 +751,27 @@ fn register_dm(lua: &Lua) -> LuaResult<()> {
 
 // ==================== helpers ====================
 
-fn shell_program() -> &'static str {
-    if cfg!(windows) { "cmd" } else { "sh" }
-}
-
-fn shell_flag() -> &'static str {
-    if cfg!(windows) { "/C" } else { "-c" }
+/// Prepare the platform shell for a trusted Lua script's command text.
+/// This is shell source, not an argument array. The caller must never
+/// concatenate untrusted input into `command`. On Windows, cmd removes the
+/// outer wrapper via /S /C and reads the inner quotes as shell syntax.
+/// The MSVC argument encoder would otherwise backslash-escape those quotes.
+fn lua_shell_command(command: &str) -> std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut shell = std::process::Command::new("cmd.exe");
+        shell
+            .args(["/D", "/S", "/C"])
+            .raw_arg(format!(r#""{command}""#));
+        shell
+    }
+    #[cfg(not(windows))]
+    {
+        let mut shell = std::process::Command::new("sh");
+        shell.args(["-c", command]);
+        shell
+    }
 }
 
 #[allow(clippy::all)]

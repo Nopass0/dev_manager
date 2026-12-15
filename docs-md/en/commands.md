@@ -75,3 +75,32 @@ Prints version and build info.
 ## Global options
 - `--help` / `-h` — command help.
 - `RUST_LOG=debug` — verbose logging of `dm` internals.
+
+
+### Interactive Lua processes
+
+`proc_io.spawn` uses interactive stdin and stdout. `p.write("yes")`
+appends the newline; `p.read_all()` blocks until stdout reaches EOF.
+`p.wait()` closes stdin and returns the child exit status, which does
+not change the enclosing Lua command status unless the script raises
+an error. Use `dm_os.exec` for capturing stdout and stderr separately
+from noninteractive commands. `proc_io.read_all` has no built-in deadline. EOF belongs to stdout, not
+to the process: a child can close stdout, still receive stdin, and exit later.
+Use `p.wait()` to obtain the exit code. On Linux, when `p.kill()` terminates
+the direct child by signal, call `p.wait()` to reap it; it returns `-1`.
+This does not promise to terminate descendants or impose a read deadline.
+
+For a child that can finish without stdin EOF and may produce more than
+the pipe can hold, drain stdout before calling `wait()`. If the child emits
+a large reply only after input EOF, call `p.close_stdin()`, then `p.read_all()`,
+then `p.wait()`. Closing input returns true once and false once closed;
+it does not wait for the child or close stdout.
+
+`proc_io.read_line()` retains leading whitespace but trims all trailing
+whitespace, not only LF or CRLF. A blank line and end-of-stream both
+return the empty string. Use a known reply count when empty replies
+are significant. `write(line)` adds a newline and returns false after
+`close_stdin()` or `wait()` has closed the input.
+
+On Linux, run the isolated fixture with a trusted existing binary:
+`python3 scripts/smoke-lua-proc-io.py /path/to/dm`. The two-child case checks that waiting on one process closes only its stdin; the other child still accepts another line.

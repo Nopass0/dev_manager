@@ -129,7 +129,7 @@ struct ProcState {
 fn register_proc_io(lua: &Lua) -> LuaResult<()> {
     let m = lua.create_table()?;
 
-    // proc_io.spawn(cmd) — таблица-процесс с write/read_line/wait/kill.
+    // proc_io.spawn(cmd) — таблица-процесс с write/close_stdin/read_line/read_all/wait/kill.
     m.set(
         "spawn",
         lua.create_function(|lua, cmd: String| {
@@ -167,6 +167,16 @@ fn register_proc_io(lua: &Lua) -> LuaResult<()> {
                 })?,
             )?;
 
+            // Send EOF independently so a caller can drain stdout before waiting.
+            let st = state.clone();
+            proc.set(
+                "close_stdin",
+                lua.create_function(move |_, ()| {
+                    let mut guard = st.lock().unwrap();
+                    Ok(guard.stdin.take().is_some())
+                })?,
+            )?;
+
             // :read_line() — прочитать строку из stdout (блокирующая).
             let st = state.clone();
             proc.set(
@@ -196,7 +206,7 @@ fn register_proc_io(lua: &Lua) -> LuaResult<()> {
                 })?,
             )?;
 
-            // :read_all() — прочитать весь доступный вывод (неблокирующая эвристика).
+            // :read_all() — блокирующее чтение stdout до EOF, без собственного тайм-аута.
             let st = state.clone();
             proc.set(
                 "read_all",
@@ -204,7 +214,7 @@ fn register_proc_io(lua: &Lua) -> LuaResult<()> {
                     let mut guard = st.lock().unwrap();
                     if let Some(ref mut stdout) = guard.stdout {
                         let mut buf = String::new();
-                        // Читаем с таймаутом через read_to_string (до EOF).
+                        // EOF на stdout не означает, что дочерний процесс уже завершился.
                         let _ = stdout.read_to_string(&mut buf);
                         Ok(buf)
                     } else {

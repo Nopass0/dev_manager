@@ -117,7 +117,7 @@ dmx my-alias                     # run aliases via shortcut
 | `dm_ctx` | full project context (config, services) |
 | `svc` | start/stop/restart/add/remove services |
 | `proc` | list/find/kill processes, memory RSS |
-| `proc_io` | interactive stdin/stdout with spawned apps |
+| `proc_io` | interactive stdin/stdout with spawned apps; close stdin separately with `p.close_stdin()` |
 | `net` | TCP client (connect/send/recv, port check) |
 | `json` | encode/decode JSON |
 | `auto` | **keyboard, mouse, screenshots, windows** |
@@ -335,6 +335,7 @@ Full schema: [docs/configuration.md](https://nopass0.github.io/dev_manager/confi
 | [Kanban Board](https://nopass0.github.io/dev_manager/kanban/) | Local task board |
 | [Recipes](https://nopass0.github.io/dev_manager/recipes/) | Typical workflows |
 | [Troubleshooting](https://nopass0.github.io/dev_manager/troubleshooting/) | Common issues |
+| [Release verification](./docs-md/release-updates.en.md) | Offline complete GitHub listing and latest-stable review planning; signed manifest and stream checks and in-memory inspection of the single `dm.exe` in a signed ZIP; Linux GNU artifact Lua smoke. Repacking the same GNU/Linux binary is reproducible and never replaces an existing archive. Automatic installation is disabled. |
 | [Contributing](./CONTRIBUTING.md) | How to add features |
 
 **Examples** (`examples/`): fullstack, multi-repo, polyglot, go-monorepo,
