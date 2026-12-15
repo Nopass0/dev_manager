@@ -104,7 +104,7 @@ automation, and project management:
 
 ```sh
 dm lua scripts/smoke_test.lua    # run any Lua script
-dmx my-alias                     # run aliases via shortcut
+dmx my-alias                     # run an alias from dm.yaml (nonzero if it fails)
 ```
 
 ### Script API (24 modules)
