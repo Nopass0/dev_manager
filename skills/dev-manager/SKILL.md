@@ -32,9 +32,11 @@ just to complete a search.
 - Search literally with `code.search`, for example
   `{"query":"needle","sourceId":"src/fixture.rs","limit":2}`. A match is a
   relative path and 1-based line and Unicode scalar column, not the line text.
-  Convert that column before using an editor API that expects UTF-16 offsets. When
-  `truncated` is true, scope the query further or raise its limit within the
-  documented bounds; do not treat results as exhaustive. For a local region,
+  Convert that column before using an editor API that expects UTF-16 offsets.
+  `truncated` is true only when an additional match is omitted by the limit;
+  receiving exactly the requested number can still be exhaustive. When it is
+  true, scope the query further or raise its limit within the documented bounds.
+  For a local region,
   pass `lineRange` with inclusive one-based `start` and `end`, plus the
   already verified exact `sourceId`. This does not grant excerpt access.
 - A startup marker can identify a bounded region such as `--marker fix:src/main.rs:10-15`. Its response adds an inclusive `endLine`; filters match overlap and grant no source access.

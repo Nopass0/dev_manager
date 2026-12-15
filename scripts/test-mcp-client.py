@@ -551,6 +551,7 @@ async def check(binary: Path) -> None:
                 assert "code.read" not in {tool.name for tool in (await session.list_tools()).tools}
         assert source.read_bytes() == expected and long_source.read_bytes() == source_fixture
         await check_independent_snapshots(binary, Path(temp), env)
+        await check_search_limit_boundary(binary, Path(temp), env)
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
 
 
@@ -638,6 +639,53 @@ async def check_independent_snapshots(binary: Path, root: Path, env: dict[str, s
         ]
         assert await find(fresh, "alpha") == {"matches": [], "truncated": False}
     assert a.read_bytes() == a_edited and b.read_bytes() == b_initial
+
+
+async def check_search_limit_boundary(binary: Path, root: Path, env: dict[str, str]) -> None:
+    """Distinguish an exactly filled result page from one with an omitted match."""
+    project = root / "literal result cap"
+    project.mkdir()
+    first, second = "a results.rs", "z tail.rs"
+    fixtures = {first: b"flag flag\r\n" * 50, second: b"flag\r\n"}
+    for name, content in fixtures.items():
+        (project / name).write_bytes(content)
+    params = StdioServerParameters(
+        command=str(binary),
+        args=["mcp", "serve", "--workspace", str(project), "--source", second, "--source", first],
+        env=env,
+    )
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+            assert set(tools) == {"project.info", "code.search"}
+            schema = tools["code.search"].outputSchema
+            assert schema is not None
+            validator = Draft202012Validator(schema)
+            locations = [
+                {"path": first, "line": line, "column": column}
+                for line in range(1, 51) for column in (1, 6)
+            ]
+
+            async def search(extra, matches, truncated):
+                answer = await session.call_tool("code.search", {"query": "flag", **extra})
+                assert not answer.isError
+                expected = {"matches": matches, "truncated": truncated}
+                assert answer.structuredContent == expected
+                validator.validate(answer.structuredContent)
+                assert json.loads(answer.content[0].text) == expected
+
+            await search({"limit": 100}, locations, True)
+            await search({"sourceId": first, "limit": 100}, locations, False)
+            await search({"sourceId": first, "limit": 99}, locations[:99], True)
+            ranged = {"sourceId": first, "lineRange": {"start": 50, "end": 50}}
+            await search({**ranged, "limit": 2}, locations[-2:], False)
+            await search({**ranged, "limit": 1}, locations[-2:-1], True)
+            assert (await session.call_tool("code.search", {"query": "flag", "limit": 101})).isError
+            await search({"sourceId": second, "limit": 1},
+                         [{"path": second, "line": 1, "column": 1}], False)
+    assert all((project / name).read_bytes() == content for name, content in fixtures.items())
+    print("DM_MCP_EXACT_SEARCH_LIMIT_PASS")
 
 
 if __name__ == "__main__":
