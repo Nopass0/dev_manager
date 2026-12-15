@@ -39,6 +39,8 @@ aliases:
   alias-pass: 'echo ALIAS_PASSED'
   alias-fail: 'exit 19'
   alias-signal: 'kill -TERM $$'
+  alias-stream-pass: 'sh ./emit-streams.sh 0'
+  alias-stream-fail: 'sh ./emit-streams.sh 37'
 "#,
         )
         .expect("write project fixture");
@@ -162,4 +164,41 @@ fn alias_signal_without_exit_code_does_not_report_success() {
         assert!(String::from_utf8_lossy(&output.stderr).contains("без кода выхода"));
         assert!(!String::from_utf8_lossy(&output.stdout).contains("выполнен"));
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn aliases_keep_child_streams_separate_for_success_and_failure() {
+    let fixture = Fixture::new();
+    let script = fixture.0.join("emit-streams.sh");
+    let source = r#"printf 'CHILD_STDOUT_лес\r\n'
+printf 'CHILD_STDERR_предупреждение\r\n' >&2
+exit "$1"
+"#;
+    fs::write(&script, source).unwrap();
+    let dm = PathBuf::from(env!("CARGO_BIN_EXE_dm"));
+    let dmx = fixture.0.join("dmx");
+    fs::copy(&dm, &dmx).unwrap();
+
+    for (exe, prefix) in [(&dm, &["alias"][..]), (&dm, &["x"][..]), (&dmx, &[][..])] {
+        for (name, exit) in [("alias-stream-pass", 0), ("alias-stream-fail", 1)] {
+            let output = Command::new(exe)
+                .current_dir(&fixture.0)
+                .env("NO_COLOR", "1")
+                .args(prefix)
+                .arg(name)
+                .output()
+                .unwrap();
+            let stdout = std::str::from_utf8(&output.stdout).unwrap();
+            let stderr = std::str::from_utf8(&output.stderr).unwrap();
+            assert_eq!(stdout.matches("CHILD_STDOUT_лес\r\n").count(), 1);
+            assert_eq!(stderr.matches("CHILD_STDERR_предупреждение\r\n").count(), 1);
+            assert!(!stdout.contains("CHILD_STDERR") && !stderr.contains("CHILD_STDOUT"));
+            assert_eq!(output.status.code(), Some(exit), "{name}: {stdout}\n{stderr}");
+            if exit != 0 {
+                assert!(stderr.contains("кодом 37"), "{stderr}");
+            }
+        }
+    }
+    assert_eq!(fs::read_to_string(script).unwrap(), source);
 }
