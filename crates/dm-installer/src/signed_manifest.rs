@@ -1,6 +1,8 @@
 //! Offline verification of bounded official-release metadata, not installation.
 
-use crate::release_plan::{MAX_ARCHIVE_BYTES, MAX_MANIFEST_BYTES, ManifestReview, Target};
+use crate::release_plan::{
+    MAX_ARCHIVE_BYTES, MAX_MANIFEST_BYTES, ManifestReview, RAW_SIGNATURE_BYTES, Target,
+};
 use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::Deserialize;
 use thiserror::Error;
@@ -104,7 +106,10 @@ pub fn verify_manifest(
     json: &[u8],
     signature: &[u8],
 ) -> Result<VerifiedArchive, ManifestError> {
-    if json.is_empty() || json.len() as u64 > MAX_MANIFEST_BYTES || signature.len() != 64 {
+    if json.is_empty()
+        || json.len() as u64 > MAX_MANIFEST_BYTES
+        || signature.len() != RAW_SIGNATURE_BYTES
+    {
         return Err(ManifestError::InvalidLength);
     }
     UnparsedPublicKey::new(&ED25519, trusted_key)

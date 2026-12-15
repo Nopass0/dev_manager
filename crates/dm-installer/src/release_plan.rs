@@ -8,7 +8,7 @@ pub(super) const MAX_RELEASES: usize = 64;
 const MANIFEST: &str = "dm-release-manifest.json";
 const SIGNATURE: &str = "dm-release-manifest.json.sig";
 pub(super) const MAX_MANIFEST_BYTES: u64 = 32 * 1024;
-const MAX_SIGNATURE_BYTES: u64 = 1024;
+pub(super) const RAW_SIGNATURE_BYTES: usize = 64;
 pub(super) const MAX_ARCHIVE_BYTES: u64 = 128 * 1024 * 1024;
 const OFFICIAL_DOWNLOAD_ROOT: &str = "https://github.com/Nopass0/dev_manager/releases/download";
 
@@ -155,7 +155,10 @@ pub fn plan_manifest_review(
     }
     let archive_size = check_asset(release.assets, target.archive(), MAX_ARCHIVE_BYTES)?;
     check_asset(release.assets, MANIFEST, MAX_MANIFEST_BYTES)?;
-    check_asset(release.assets, SIGNATURE, MAX_SIGNATURE_BYTES)?;
+    let signature_bytes = RAW_SIGNATURE_BYTES as u64;
+    if check_asset(release.assets, SIGNATURE, signature_bytes)? != signature_bytes {
+        return Err(PlanError::MissingOrInvalidAsset(SIGNATURE));
+    }
     let base = format!("{OFFICIAL_DOWNLOAD_ROOT}/{}", release.tag);
     Ok(ManifestReview {
         tag: release.tag.to_owned(),

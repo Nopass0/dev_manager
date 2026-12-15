@@ -124,3 +124,29 @@ fn required_and_duplicate_json_fields_are_rejected() {
         );
     }
 }
+
+#[test]
+fn newest_release_requires_one_uploaded_raw_ed25519_signature() {
+    const NAME: &str = "dm-release-manifest.json.sig";
+    let valid = new_record("v1.2.0");
+    assert_eq!(plan(&[valid.clone()]).unwrap().unwrap().tag, "v1.2.0");
+    let older = new_record("v1.1.0");
+    let invalid = Err(ReleaseListError::Policy(
+        LatestReviewError::UnreviewableLatest(PlanError::MissingOrInvalidAsset(NAME)),
+    ));
+    for size in [0, 63, 65, 88, 1024] {
+        let mut newest = valid.clone();
+        newest["assets"][1]["size"] = json!(size);
+        assert_eq!(plan(&[older.clone(), newest]), invalid, "size {size}");
+    }
+    let mut pending = valid.clone();
+    pending["assets"][1]["state"] = json!("starter");
+    assert_eq!(plan(&[pending, older.clone()]), invalid);
+
+    let mut duplicate = valid;
+    duplicate["assets"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": NAME, "size": 64, "state": "uploaded"}));
+    assert_eq!(plan(&[duplicate, older]), invalid);
+}

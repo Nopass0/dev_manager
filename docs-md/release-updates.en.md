@@ -19,7 +19,9 @@ does not fall back to a different ABI.
 The offline list planner considers up to 64 official release records and
 selects the highest newer stable version regardless of their order. If that
 version lacks a required asset or appears twice, it returns no review plan
-rather than falling back to an intermediate version. It makes no requests
+rather than falling back to an intermediate version. The advertised signature
+must have exactly 64 bytes; a text-encoded signature is not eligible. This
+is only a size check, not signature verification. The planner makes no requests
 to GitHub and does not activate the updater.
 
 The offline GitHub REST adapter accepts a complete listing of at most 256 KiB

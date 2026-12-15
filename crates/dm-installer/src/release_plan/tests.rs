@@ -268,3 +268,17 @@ fn latest_review_rejects_oversized_input_without_using_its_prefix() {
         Err(LatestReviewError::InvalidInstalledVersion)
     );
 }
+
+#[test]
+fn signature_advertisement_must_match_raw_ed25519_size() {
+    for (size, accepted) in [(63, false), (64, true), (65, false)] {
+        let mut listing = assets();
+        listing[2].size = size;
+        let planned = review("v1.2.0", Target::WindowsX64, &listing);
+        if accepted {
+            assert!(planned.is_ok());
+        } else {
+            assert_eq!(planned, Err(PlanError::MissingOrInvalidAsset(SIGNATURE)));
+        }
+    }
+}
