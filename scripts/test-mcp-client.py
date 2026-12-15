@@ -566,6 +566,7 @@ async def check(binary: Path) -> None:
         await check_independent_snapshots(binary, Path(temp), env)
         await check_search_limit_boundary(binary, Path(temp), env)
         await check_literal_match_boundaries(binary, Path(temp), env)
+        await check_concurrent_metadata_reads(binary, Path(temp), env)
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
 
 
@@ -745,6 +746,48 @@ async def check_literal_match_boundaries(binary: Path, root: Path, env: dict[str
             await expect(".*", [(3, 5)], {"lineRange": {"start": 3, "end": 3}, "limit": 1})
     assert source.read_bytes() == original
     print("DM_MCP_LITERAL_MATCH_BOUNDARIES_PASS")
+
+
+async def check_concurrent_metadata_reads(binary: Path, root: Path, env: dict[str, str]) -> None:
+    """Verify response correlation for ordinary concurrent SDK reads."""
+    project = root / "one read-only session"
+    project.mkdir()
+    first, second = "first.rs", "second.rs"
+    files = {first: "alpha\r\n".encode(), second: "é beta".encode()}
+    for name, content in files.items():
+        (project / name).write_bytes(content)
+    params = StdioServerParameters(
+        command=str(binary),
+        args=["mcp", "serve", "--workspace", str(project), "--source", second, "--source", first,
+              "--marker", f"alpha:{first}:1", "--marker", f"beta:{second}:1"],
+        env=env,
+    )
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+            assert set(tools) == {"project.info", "project.markers", "code.search"}
+            reads = [
+                ("code.search", {"query": "alpha", "sourceId": first},
+                 {"matches": [{"path": first, "line": 1, "column": 1}], "truncated": False}),
+                ("project.markers", {"id": "beta"},
+                 {"markers": [{"id": "beta", "path": second, "line": 1}]}),
+                ("code.search", {"query": "beta", "sourceId": second},
+                 {"matches": [{"path": second, "line": 1, "column": 3}], "truncated": False}),
+                ("project.info", {}, {"name": project.name, "sourceCount": 2, "readOnly": True,
+                  "access": {"sourceExcerpts": False, "markerMetadata": True, "write": False,
+                             "execute": False, "network": False}}),
+            ]
+            for batch in (reads, reads[::-1]):
+                answers = await asyncio.gather(*(session.call_tool(tool, args) for tool, args, _ in batch))
+                for answer, (tool, _, expected) in zip(answers, batch, strict=True):
+                    assert not answer.isError
+                    assert answer.structuredContent == expected
+                    assert json.loads(answer.content[0].text) == expected
+                    Draft202012Validator(tools[tool].outputSchema).validate(expected)
+            assert {tool.name for tool in (await session.list_tools()).tools} == set(tools)
+    assert all((project / name).read_bytes() == content for name, content in files.items())
+    print("DM_MCP_CONCURRENT_METADATA_RESPONSES_PASS")
 
 
 if __name__ == "__main__":

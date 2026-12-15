@@ -43,7 +43,9 @@ MCP client smoke: `python scripts/test-mcp-client.py target/debug/dm` with
 `mcp==1.26.0`. Supply the built `dm.exe` on Windows. Two simultaneous
 stdio sessions verify that an identical relative path and marker ID stay
 separate across projects, including a filename with spaces and Cyrillic.
-The changed file becomes visible only after restarting its session.
+The changed file becomes visible only after restarting its session. In one
+session the smoke also issues concurrent read-only requests and checks that
+each reply matches its request and typed result. This is not a throughput test.
 
 Try the [verified starter](../examples/mcp-read-only/README.md) before pointing a client at a real project. The official-client smoke checks its exact metadata and confirms the startup flags are present in Bash and PowerShell completions. This does not install completions.
 
