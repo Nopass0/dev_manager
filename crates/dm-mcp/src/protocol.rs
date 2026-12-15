@@ -24,6 +24,8 @@ struct SearchArgs {
     query: String,
     #[serde(default = "default_limit")]
     limit: usize,
+    #[serde(default, rename = "asciiIgnoreCase")]
+    ascii_ignore_case: bool,
     #[serde(default, rename = "sourceId", deserialize_with = "present_string")]
     source_id: Option<String>,
     #[serde(default, rename = "lineRange", deserialize_with = "present_range")]
@@ -226,6 +228,7 @@ fn dispatch(
              "inputSchema":{"type":"object","properties":{
                 "query":{"type":"string","minLength":1,"maxLength":256},
                 "limit":{"type":"integer","minimum":1,"maximum":100,"default":20},
+                "asciiIgnoreCase":{"type":"boolean","default":false,"description":"Fold only ASCII A–Z to a–z. Exact source IDs and Unicode columns are unchanged."},
                 "sourceId":{"type":"string","minLength":1,"maxLength":512},
                 "lineRange":{"type":"object","properties":{
                     "start":{"type":"integer","minimum":1,"maximum":4294967295u64},
@@ -317,7 +320,13 @@ fn dispatch(
                         .ok()
                         .and_then(|a| {
                             let range = a.line_range.map(|r| (r.start as usize)..=(r.end as usize));
-                            project.search(&a.query, a.limit, a.source_id.as_deref(), range)
+                            project.search(
+                                &a.query,
+                                a.limit,
+                                a.source_id.as_deref(),
+                                range,
+                                a.ascii_ignore_case,
+                            )
                         });
                     match result {
                         Some(result) => tool_result(json!(result)),

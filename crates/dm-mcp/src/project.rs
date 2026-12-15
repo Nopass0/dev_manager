@@ -208,12 +208,14 @@ impl ProjectSnapshot {
     /// scan to an exact source ID and an inclusive one-based line range.
     /// Unknown IDs, reversed ranges or invalid queries return None;
     /// an authorized file with no matching text returns an empty result.
+    /// Optional ASCII folding preserves byte offsets and Unicode columns.
     pub(crate) fn search(
         &self,
         query: &str,
         limit: usize,
         source_id: Option<&str>,
         line_range: Option<std::ops::RangeInclusive<usize>>,
+        ascii_ignore_case: bool,
     ) -> Option<SearchResult<'_>> {
         if query.is_empty()
             || query.len() > MAX_QUERY_BYTES
@@ -237,10 +239,22 @@ impl ProjectSnapshot {
         };
         let start = line_range.as_ref().map_or(1, |r| *r.start());
         let end = line_range.as_ref().map_or(usize::MAX, |r| *r.end());
+        use std::borrow::Cow;
+
+        let needle = if ascii_ignore_case {
+            Cow::Owned(query.to_ascii_lowercase())
+        } else {
+            Cow::Borrowed(query)
+        };
         let mut matches = Vec::with_capacity(limit);
         for (path, text) in files {
             for (i, line) in text.lines().enumerate().take(end).skip(start - 1) {
-                for (start, _) in line.match_indices(query) {
+                let haystack = if ascii_ignore_case {
+                    Cow::Owned(line.to_ascii_lowercase())
+                } else {
+                    Cow::Borrowed(line)
+                };
+                for (start, _) in haystack.match_indices(needle.as_ref()) {
                     if matches.len() == limit {
                         return Some(SearchResult {
                             matches,

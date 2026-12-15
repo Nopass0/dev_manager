@@ -151,6 +151,56 @@ fn code_search_schema_only_describes_bounded_location_metadata() {
 }
 
 #[test]
+fn ascii_search_is_opt_in_and_keeps_authorized_utf8_positions() {
+    let temp = Temp::new();
+    fs::write(temp.0.join("chosen.rs"), "🧊 aB Ab áB\r\nAB").unwrap();
+    fs::write(temp.0.join("other.rs"), "AB").unwrap();
+    let snapshot = ProjectSnapshot::open(&temp.0, &["chosen.rs".into()]).unwrap();
+    let search = |id, args| {
+        request(
+            id,
+            "tools/call",
+            json!({"name":"code.search","arguments":args}),
+        )
+    };
+    let replies = drive(
+        &snapshot,
+        &[
+            begin(),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            search(1, json!({"query":"AB","sourceId":"chosen.rs"})),
+            search(
+                2,
+                json!({"query":"AB","sourceId":"chosen.rs","asciiIgnoreCase":true,"lineRange":{"start":1,"end":1}}),
+            ),
+            search(
+                3,
+                json!({"query":"AB","sourceId":"other.rs","asciiIgnoreCase":true}),
+            ),
+            search(
+                4,
+                json!({"query":"AB","sourceId":"chosen.rs","asciiIgnoreCase":null}),
+            ),
+        ],
+    );
+    assert_eq!(
+        replies[1]["result"]["structuredContent"],
+        json!({
+            "matches":[{"path":"chosen.rs","line":2,"column":1}],"truncated":false,
+        })
+    );
+    assert_eq!(
+        replies[2]["result"]["structuredContent"],
+        json!({
+            "matches":[{"path":"chosen.rs","line":1,"column":3},{"path":"chosen.rs","line":1,"column":6}],
+            "truncated":false,
+        })
+    );
+    assert_eq!(replies[3]["result"]["isError"], true);
+    assert_eq!(replies[4]["result"]["isError"], true);
+}
+
+#[test]
 fn real_utf8_locations_with_explicit_scope_and_order() {
     let temp = Temp::new();
     fs::create_dir(temp.0.join("with space")).unwrap();

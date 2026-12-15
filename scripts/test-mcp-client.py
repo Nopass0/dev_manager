@@ -199,6 +199,24 @@ async def check(binary: Path) -> None:
                     ])
                     assert response.structuredContent == {"matches": hits, "truncated": False}
                     assert json.loads(response.content[0].text) == response.structuredContent
+                folded = await session.call_tool("code.search", {
+                    "query": "A+b", "sourceId": "src/with space.rs",
+                    "lineRange": {"start": 3, "end": 3}, "asciiIgnoreCase": True,
+                })
+                assert not folded.isError
+                assert folded.structuredContent == {"matches": [
+                    {"path": "src/with space.rs", "line": 3, "column": 12},
+                    {"path": "src/with space.rs", "line": 3, "column": 20},
+                ], "truncated": False}
+                for flag in ("true", None):
+                    invalid = await session.call_tool("code.search", {
+                        "query": "a+b", "asciiIgnoreCase": flag,
+                    })
+                    assert invalid.isError
+                folded_unicode = await session.call_tool("code.search", {
+                    "query": "É", "asciiIgnoreCase": True, "sourceId": "src/with space.rs",
+                })
+                assert folded_unicode.structuredContent == {"matches": [], "truncated": False}
                 # Scalar columns are neither UTF-8 bytes nor grapheme clusters.
                 for query, columns in (("é", [6]), ("e\u0301", [3, 8])):
                     response = await session.call_tool("code.search", {

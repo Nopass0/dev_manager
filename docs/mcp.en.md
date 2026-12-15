@@ -8,7 +8,9 @@ read only the project summary. See the [configuration example](mcp.md).
 The stdio process opens no port and executes no tools or project configuration.
 `project.info` returns only the project name, source count and read-only mode. Its `tools/list` output schema describes the existing fields, including the two startup opt-ins; it exposes no absolute path.
 `code.search` returns relative paths and 1-based line and column positions for
-literal, case-sensitive matches, without snippets. Columns count Unicode scalar
+literal matches without snippets. Search is case-sensitive by default.
+Set `"asciiIgnoreCase": true` to fold ASCII A–Z in the query and source lines.
+Non-ASCII characters, exact source IDs, and reported positions are unchanged. Columns count Unicode scalar
 values: an emoji outside the BMP counts once and a combining mark separately.
 Precomposed and decomposed spellings are distinct literal queries.
 Punctuation is literal (for example, `.*` searches for a dot and an asterisk). Results within one line never overlap: `aa` in `aaaaa` matches columns 1 and 3. The final line is searchable with or without a trailing newline.
