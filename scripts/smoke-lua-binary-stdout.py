@@ -4,21 +4,23 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 
 CHILD = r"""import os, pathlib, sys
-assert sys.argv[1:] == ['two words']
-assert pathlib.Path.cwd() == pathlib.Path(os.environ['DM_BYTES_FIXTURE_CWD'])
+assert sys.argv[1:] == ['two words', 'after']
+assert pathlib.Path.cwd().samefile(os.environ['DM_BYTES_FIXTURE_CWD'])
 sys.stdout.buffer.write(b'header\r\nprefix\x00\xff\x80tail\n')
 sys.stdout.buffer.flush()
 sys.stderr.buffer.write(b'BINARY_CHILD_STDERR_ONLY\n')
 raise SystemExit(37)
 """
 LUA = r"""
-local process = proc_io.spawn([[PYTHON "child bytes.py" "two words"]])
-assert(process.read_line() == "header")
+local process = proc_io.spawn([[PROBE_COMMAND]])
+local header = process.read_line()
+assert(header == "header", string.format("unexpected probe header: %q", header))
 local payload = process.read_all()
 assert(type(payload) == "string" and #payload == 14)
 assert(payload == "prefix" .. string.char(0, 255, 128) .. "tail\n")
@@ -38,18 +40,27 @@ def main():
         project.mkdir()
         home = root / "home"
         home.mkdir()
-        child = project / "child bytes.py"
+        child = project / "probe.py"
         child.write_text(CHILD, encoding="utf-8")
         script = project / "проверка.lua"
-        python_command = "python" if os.name == "nt" else "python3"
-        script.write_text(LUA.replace("PYTHON", python_command, 1), encoding="utf-8")
+        python = Path(sys.executable).absolute()
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", python.name):
+            raise ValueError("unexpected Python executable name")
+        # Keep the executable and script tokens unquoted, matching the
+        # archive smoke contract used with Windows cmd /C.
+        command = f'{python.name} {child.name} "two words" after'
+        script.write_text(LUA.replace("PROBE_COMMAND", command, 1), encoding="utf-8")
         inherited = ("PATH", "SYSTEMROOT", "COMSPEC", "TEMP", "TMP",
                      "LANG", "LC_ALL", "LD_LIBRARY_PATH")
         env = {key: os.environ[key] for key in inherited if key in os.environ}
         env.update(HOME=str(home), USERPROFILE=str(home),
                    DM_BYTES_FIXTURE_CWD=str(project), NO_COLOR="1")
-        executable_folder = str(Path(sys.executable).resolve().parent)
-        env["PATH"] = executable_folder + os.pathsep + env.get("PATH", "")
+        env["PATH"] = str(python.parent) + os.pathsep + env.get("PATH", "")
+        control = subprocess.run([str(python), child.name, "two words", "after"], cwd=project,
+                                 env=env, capture_output=True, timeout=15, check=False)
+        if (control.returncode != 37 or control.stdout != b"header\r\nprefix\x00\xff\x80tail\n"
+                or control.stderr != b"BINARY_CHILD_STDERR_ONLY\n"):
+            raise RuntimeError(("reference child failed", control.returncode, control.stdout, control.stderr))
         run = subprocess.run([str(binary), "lua", script.name], cwd=project,
                              env=env, capture_output=True, timeout=15, check=False)
         if (run.returncode != 0 or b"DM_LUA_BINARY_STDOUT_PASS" not in run.stdout
