@@ -587,7 +587,7 @@ search.addEventListener('keydown', event => {
 
 // Move focus without moving cards or changing filters.
 document.addEventListener('keydown', event => {
-  if (!['Escape', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key) ||
+  if (!['Escape', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key) ||
       event.defaultPrevented || event.repeat || event.isComposing ||
       event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
       !filtering || dragged || touchDrag || document.querySelector('dialog[open]')) return;
@@ -598,6 +598,19 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
   if (event.key === 'Escape') {
     search.focus();
+    return;
+  }
+  if (event.key === 'PageUp' || event.key === 'PageDown') {
+    const current = columns.indexOf(target.closest('.column'));
+    if (current < 0) return;
+    const step = event.key === 'PageDown' ? 1 : -1;
+    for (let i = current + step; i >= 0 && i < columns.length; i += step) {
+      const first = columns[i].querySelector(selector);
+      if (first) {
+        first.focus();
+        break;
+      }
+    }
     return;
   }
   const results = Array.from(document.querySelectorAll(selector));
