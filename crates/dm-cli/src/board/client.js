@@ -9,6 +9,7 @@ const tagFilter = document.getElementById('board-tag');
 const priorityFilter = document.getElementById('board-priority');
 const clearFilters = document.getElementById('board-clear-filters');
 const jumpResults = document.getElementById('board-jump-results');
+const jumpLastResult = document.getElementById('board-jump-last-result');
 const cardRows = new Map();
 const columnSnapshots = new Map();
 const addForm = document.getElementById('board-add');
@@ -146,6 +147,9 @@ function filterCards() {
   const disableJump = hideJump || totalShown === 0;
   if (jumpResults.hidden !== hideJump) jumpResults.hidden = hideJump;
   if (jumpResults.disabled !== disableJump) jumpResults.disabled = disableJump;
+  const hideLast = hideJump || totalShown < 2;
+  if (jumpLastResult.hidden !== hideLast) jumpLastResult.hidden = hideLast;
+  if (jumpLastResult.disabled !== hideLast) jumpLastResult.disabled = hideLast;
 }
 
 function render() {
@@ -572,6 +576,7 @@ function focusResult(last = false) {
   return true;
 }
 jumpResults.addEventListener('click', () => focusResult());
+jumpLastResult.addEventListener('click', () => focusResult(true));
 search.addEventListener('keydown', event => {
   if (event.isComposing || event.defaultPrevented) return;
   if (event.key === 'Escape' && search.value) {

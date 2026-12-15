@@ -30,9 +30,10 @@ h1 { color:var(--heading); margin-bottom:4px; }
 .search-bar label { display:block; margin-bottom:5px; font-weight:600; }
 .search-bar :is(input,select) { width:100%; min-width:0; min-height:44px; padding:8px 12px; border-radius:8px;
   border:1px solid var(--outline); background:var(--panel); color:var(--text); font:inherit; }
-#board-clear-filters, #board-jump-results { min-height:44px; padding:8px 12px; border-radius:8px; border:1px solid var(--outline);
+.board-result-jumps { display:flex; flex-wrap:wrap; gap:8px; }
+#board-clear-filters, .board-result-jumps button { min-height:44px; padding:8px 12px; border-radius:8px; border:1px solid var(--outline);
   background:var(--panel); color:var(--text); font:inherit; cursor:pointer; }
-#board-clear-filters:disabled, #board-jump-results:disabled { opacity:.65; cursor:default; }
+#board-clear-filters:disabled, .board-result-jumps button:disabled { opacity:.65; cursor:default; }
 .search-bar :is(input,select,button):focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 #board-search-status { font-size:13px; color:var(--secondary); margin-top:6px; }
 .column-count { margin-left:8px; font-variant-numeric:tabular-nums; color:var(--secondary); }
