@@ -108,7 +108,7 @@ If the change was saved but the board could not show fresh data, choose **Refres
 
 [Mobile browser capture of the last-result button](../../assets/kanban-touch-last-result.webp).
 
-If a saved rename changes which cards match, the results update without clearing your search. The first- and last-result buttons target the updated list; using them does not save another change.
+If a saved rename changes which cards match, the results update without clearing your search. The first- and last-result buttons target the updated list; using them does not save another change. If the last match leaves the list, focus returns to search so you can change the query.
 
 [Mobile browser capture after Page Down: focus in Done, no matching cards in the skipped column](../../assets/kanban-filter-columns-mobile.webp).
 

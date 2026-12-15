@@ -90,9 +90,36 @@ async function verify(url, cwd) {
     await first.tap();
     assert.equal(await t1Edit.evaluate(node => node === document.activeElement), true);
     assert.equal(await page.locator('dialog[open]').count(), 0);
-    assert.deepEqual(writes.map(url => new URL(url).pathname), ['/api/edit/t3', '/api/edit/t3']);
+    await t1Edit.tap();
+    await editor.waitFor();
+    await page.locator('#edit-card-title').fill('Closed first');
+    const removedLast = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/edit/t1' && response.request().method() === 'POST');
+    await page.locator('#edit-submit').tap();
+    assert.equal((await removedLast).status(), 200);
+    await editor.waitFor({state:'hidden'});
+    await page.locator('[data-id="t1"]').waitFor({state:'hidden'});
+    await page.waitForFunction(() => document.activeElement?.id === 'board-search');
+    assert.equal(await search.inputValue(), 'Find');
+    assert.equal(await first.isDisabled(), true);
+    assert.equal(await last.isVisible(), false);
+    await search.press('Enter');
+    assert.equal(await search.evaluate(node => node === document.activeElement), true);
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    await search.fill('Closed first');
+    assert.equal(await first.isEnabled(), true);
+    assert.equal(await last.isVisible(), false);
+    await first.tap();
+    assert.equal(await t1Edit.evaluate(node => node === document.activeElement), true);
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.deepEqual(parseBoard(await readFile(board)), {
+      ...seed, tasks: seed.tasks.map(task =>
+        task.id === 't1' ? {...task, title:'Closed first'} :
+          task.id === 't3' ? {...task, title:'Renamed outside results'} : task),
+    });
+    assert.deepEqual(writes.map(url => new URL(url).pathname), ['/api/edit/t3', '/api/edit/t3', '/api/edit/t1']);
     assert.deepEqual(errors, []);
-    console.log('PASS: mobile result actions track replaced DOM and filter narrowing without extra writes');
+    console.log('PASS: mobile result actions track renames, empty matches, and search recovery without extra writes');
   } finally {
     await browser.close();
   }
