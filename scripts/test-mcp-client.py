@@ -173,7 +173,7 @@ async def check(binary: Path) -> None:
                 invalid = await session.call_tool("code.search", {"query": "", "limit": 0})
                 assert invalid.isError
         second = workspace / "src" / "with space.rs"
-        second.write_bytes(b"nothing\r\nneedle\r\n// literal a+b and A+B\r\n")
+        second.write_bytes("nothing\r\nneedle\r\n// literal a+b and A+B\r\n🧊 e\u0301 é e\u0301\r\n".encode("utf-8"))
         scoped = StdioServerParameters(
             command=str(binary),
             args=[*process.args, "--source", "src/with space.rs"],
@@ -199,6 +199,19 @@ async def check(binary: Path) -> None:
                     ])
                     assert response.structuredContent == {"matches": hits, "truncated": False}
                     assert json.loads(response.content[0].text) == response.structuredContent
+                # Scalar columns are neither UTF-8 bytes nor grapheme clusters.
+                for query, columns in (("é", [6]), ("e\u0301", [3, 8])):
+                    response = await session.call_tool("code.search", {
+                        "query": query, "sourceId": "src/with space.rs",
+                        "lineRange": {"start": 4, "end": 4},
+                    })
+                    assert not response.isError
+                    expected_locations = {"matches": [
+                        {"path": "src/with space.rs", "line": 4, "column": column}
+                        for column in columns
+                    ], "truncated": False}
+                    assert response.structuredContent == expected_locations
+                    assert json.loads(response.content[0].text) == expected_locations
                 second.write_text("modified after startup", encoding="utf-8")
                 repeated = await session.call_tool("code.search", {
                     "query": "needle", "sourceId": "src/with space.rs",

@@ -10,6 +10,7 @@ The stdio process opens no port and executes no tools or project configuration.
 `code.search` returns relative paths and 1-based line and column positions for
 literal, case-sensitive matches, without snippets. Columns count Unicode scalar
 values: an emoji outside the BMP counts once and a combining mark separately.
+Precomposed and decomposed spellings are distinct literal queries.
 They are not UTF-8 byte offsets, UTF-16 offsets, or visual columns. The max result count is 100; the
 default is 20. Restart to refresh the snapshot after code changes.
 
