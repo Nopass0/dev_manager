@@ -86,7 +86,9 @@ not change the enclosing Lua command status unless the script raises
 an error. Use `dm_os.exec` for capturing stdout and stderr separately
 from noninteractive commands. `proc_io.read_all` has no built-in deadline. EOF belongs to stdout, not
 to the process: a child can close stdout, still receive stdin, and exit later.
-Use `p.wait()` to obtain the exit code.
+Use `p.wait()` to obtain the exit code. On Linux, when `p.kill()` terminates
+the direct child by signal, call `p.wait()` to reap it; it returns `-1`.
+This does not promise to terminate descendants or impose a read deadline.
 
 For a child that can finish without stdin EOF and may produce more than
 the pipe can hold, drain stdout before calling `wait()`. A child that

@@ -5,6 +5,7 @@ import argparse
 from pathlib import Path
 import os
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -110,6 +111,24 @@ log.info("PROC_IO_STDOUT_EOF_BEFORE_PROCESS_EXIT_PASS")
 """
 
 
+KILL_CHILD = r"""import os, pathlib, time
+print(os.getpid(), flush=True)
+time.sleep(4)
+pathlib.Path("child survived.txt").write_text("child not killed", encoding="utf8")
+"""
+LUA_KILL = r"""
+local p = proc_io.spawn([[exec /usr/bin/python3 "./child to terminate.py"]])
+local pid = tonumber(p.read_line())
+assert(pid and pid > 0)
+log.info("PROC_IO_TERMINATED_PID=" .. pid)
+p.kill()
+assert(p.write("ignored after kill") == false)
+assert(p.wait() == -1)
+assert(p.read_all() == "")
+log.info("PROC_IO_KILL_WAIT_PASS")
+"""
+
+
 def verify(bin_path: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="dm-lua-proc-io-") as temp:
         base = Path(temp).resolve()
@@ -132,6 +151,8 @@ def verify(bin_path: Path) -> None:
         (workspace / "fixture interactive.lua").write_text(LUA_INTERACTIVE, encoding="utf8")
         (workspace / "closed stdout child.py").write_text(CLOSED_STDOUT_CHILD, encoding="utf8")
         (workspace / "fixture closed stdout.lua").write_text(LUA_CLOSED_STDOUT, encoding="utf8")
+        (workspace / "child to terminate.py").write_text(KILL_CHILD, encoding="utf8")
+        (workspace / "fixture kill.lua").write_text(LUA_KILL, encoding="utf8")
         (workspace / "fixture one.lua").write_text(LUA, encoding="utf8")
         (workspace / "fixture slow.lua").write_text(LUA_SLOW, encoding="utf8")
         (workspace / "fixture escalate.lua").write_text(LUA + '\nerror("INTENTIONAL_LUA_RAISE")\n', encoding="utf8")
@@ -177,6 +198,14 @@ def verify(bin_path: Path) -> None:
         assert "PROC_IO_STDOUT_EOF_BEFORE_PROCESS_EXIT_PASS" in closed_stdout.stdout
         assert (workspace / "after stdout EOF.txt").read_bytes() == "подтверждение после EOF\n".encode()
         print("DM_PACKAGED_LUA_STDOUT_EOF_BEFORE_EXIT_PASS", "child still accepts input after closing stdout")
+
+        if sys.platform == "linux" and Path("/proc/self/stat").is_file():
+            killed = run("fixture kill.lua")
+            assert killed.returncode == 0 and "PROC_IO_KILL_WAIT_PASS" in killed.stdout, killed
+            pid = int(killed.stdout.split("PROC_IO_TERMINATED_PID=", 1)[1].split()[0])
+            assert not Path(f"/proc/{pid}").exists()
+            assert not (workspace / "child survived.txt").exists()
+            print("DM_PACKAGED_LUA_KILL_WAIT_PASS", "Linux child reaped; stdin no longer writable")
 
         explicit = run("fixture escalate.lua")
         assert explicit.returncode == 1 and "INTENTIONAL_LUA_RAISE" in explicit.stderr, explicit
