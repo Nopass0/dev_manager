@@ -111,6 +111,43 @@ log.info("PROC_IO_STDOUT_EOF_BEFORE_PROCESS_EXIT_PASS")
 """
 
 
+PAIRED_CHILD = r"""import pathlib, sys
+source = sys.stdin.buffer
+name = sys.argv[1]
+assert name in ("left", "right")
+first = source.readline()
+assert first == (name + " первый\n").encode()
+print("ready:" + name, flush=True)
+sys.stderr.write("PAIRED_STDERR_ONLY:" + name + "\n")
+if name == "right":
+    second = source.readline()
+    assert second == "right второй\n".encode()
+    print("second:right", flush=True)
+else:
+    second = b""
+assert source.read() == b""
+pathlib.Path(name + " result.txt").write_bytes(first + second)
+sys.stdout.write("tail:" + name + "\n")
+raise SystemExit(31 if name == "left" else 32)
+"""
+LUA_PAIRED = r"""
+local left = proc_io.spawn([[exec /usr/bin/python3 "./paired child.py" left]])
+local right = proc_io.spawn([[exec /usr/bin/python3 "./paired child.py" right]])
+assert(right.write("right первый"))
+assert(left.write("left первый"))
+assert(left.read_line() == "ready:left")
+assert(right.read_line() == "ready:right")
+assert(left.wait() == 31)
+assert(left.write("not sent") == false)
+assert(right.write("right второй"))
+assert(right.read_line() == "second:right")
+assert(right.wait() == 32)
+assert(right.read_all() == "tail:right\n")
+assert(left.read_all() == "tail:left\n")
+log.info("PROC_IO_PAIRED_HANDLES_PASS")
+"""
+
+
 KILL_CHILD = r"""import os, pathlib, time
 print(os.getpid(), flush=True)
 time.sleep(4)
@@ -151,6 +188,8 @@ def verify(bin_path: Path) -> None:
         (workspace / "fixture interactive.lua").write_text(LUA_INTERACTIVE, encoding="utf8")
         (workspace / "closed stdout child.py").write_text(CLOSED_STDOUT_CHILD, encoding="utf8")
         (workspace / "fixture closed stdout.lua").write_text(LUA_CLOSED_STDOUT, encoding="utf8")
+        (workspace / "paired child.py").write_text(PAIRED_CHILD, encoding="utf8")
+        (workspace / "fixture paired.lua").write_text(LUA_PAIRED, encoding="utf8")
         (workspace / "child to terminate.py").write_text(KILL_CHILD, encoding="utf8")
         (workspace / "fixture kill.lua").write_text(LUA_KILL, encoding="utf8")
         (workspace / "fixture one.lua").write_text(LUA, encoding="utf8")
@@ -198,6 +237,13 @@ def verify(bin_path: Path) -> None:
         assert "PROC_IO_STDOUT_EOF_BEFORE_PROCESS_EXIT_PASS" in closed_stdout.stdout
         assert (workspace / "after stdout EOF.txt").read_bytes() == "подтверждение после EOF\n".encode()
         print("DM_PACKAGED_LUA_STDOUT_EOF_BEFORE_EXIT_PASS", "child still accepts input after closing stdout")
+
+        paired = run("fixture paired.lua")
+        assert paired.returncode == 0 and "PROC_IO_PAIRED_HANDLES_PASS" in paired.stdout, paired
+        assert "PAIRED_STDERR_ONLY" not in paired.stdout + paired.stderr, paired
+        assert (workspace / "left result.txt").read_bytes() == "left первый\n".encode()
+        assert (workspace / "right result.txt").read_bytes() == "right первый\nright второй\n".encode()
+        print("DM_PACKAGED_LUA_PAIRED_HANDLES_PASS", "distinct exit codes and stdout; sibling stayed writable")
 
         if sys.platform == "linux" and Path("/proc/self/stat").is_file():
             killed = run("fixture kill.lua")

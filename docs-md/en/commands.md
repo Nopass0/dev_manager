@@ -101,4 +101,4 @@ are significant. `write(line)` adds a newline and returns false after
 `wait()` has closed the input.
 
 On Linux, run the isolated fixture with a trusted existing binary:
-`python3 scripts/smoke-lua-proc-io.py /path/to/dm`.
+`python3 scripts/smoke-lua-proc-io.py /path/to/dm`. The two-child case checks that waiting on one process closes only its stdin; the other child still accepts another line.
