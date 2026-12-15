@@ -42,6 +42,55 @@ log.info("PROC_IO_READ_ALL_EOF")
 """
 
 
+BULK_CHILD = r"""import sys
+out = sys.stdout.buffer
+err = sys.stderr.buffer
+out.write("начало 🧊\r\n".encode())
+out.flush()
+err.write(b"PROC_IO_MUST_NOT_LEAK:" + b"E" * 135009)
+err.flush()
+out.write(b"O" * 140015 + "\r\nнепустой хвост🙂".encode())
+out.flush()
+err.write(b":END_PROC_IO_MUST_NOT_LEAK")
+err.flush()
+raise SystemExit(37)
+"""
+LUA_BULK = r"""
+local p = proc_io.spawn([[exec /usr/bin/python3 "./large child.py"]])
+assert(p.read_line() == "начало 🧊")
+assert(p.read_all() == string.rep("O", 140015) .. "\r\nнепустой хвост🙂")
+assert(p.read_all() == "")
+assert(p.wait() == 37)
+log.info("PROC_IO_LARGE_STDOUT_PASS")
+"""
+
+
+INTERACTIVE_CHILD = r"""import sys
+src, out, err = sys.stdin.buffer, sys.stdout.buffer, sys.stderr.buffer
+assert src.readline() == "первый запрос\n".encode()
+out.write("  ответ\t \u00a0\r\n\r\n".encode())
+out.flush()
+err.write(b"PROC_IO_INTERACTIVE_STDERR_ONLY\n")
+err.flush()
+assert src.readline() == "второй запрос\n".encode()
+out.write("  конец без переноса\t \u00a0".encode())
+out.flush()
+raise SystemExit(23)
+"""
+LUA_INTERACTIVE = r"""
+local p = proc_io.spawn([[exec /usr/bin/python3 "./interactive child.py"]])
+assert(p.write("первый запрос"))
+assert(p.read_line() == "  ответ")
+assert(p.read_line() == "")
+assert(p.write("второй запрос"))
+assert(p.read_line() == "  конец без переноса")
+assert(p.read_line() == "")
+assert(p.wait() == 23)
+assert(p.write("after wait") == false)
+log.info("PROC_IO_EXACT_LINE_BOUNDARIES_PASS")
+"""
+
+
 def verify(bin_path: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="dm-lua-proc-io-") as temp:
         base = Path(temp).resolve()
@@ -58,6 +107,10 @@ def verify(bin_path: Path) -> None:
             env["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH"]
         (workspace / "child file.py").write_text(CHILD, encoding="utf8")
         (workspace / "slow child.py").write_text(SLOW, encoding="utf8")
+        (workspace / "large child.py").write_text(BULK_CHILD, encoding="utf8")
+        (workspace / "fixture bulk.lua").write_text(LUA_BULK, encoding="utf8")
+        (workspace / "interactive child.py").write_text(INTERACTIVE_CHILD, encoding="utf8")
+        (workspace / "fixture interactive.lua").write_text(LUA_INTERACTIVE, encoding="utf8")
         (workspace / "fixture one.lua").write_text(LUA, encoding="utf8")
         (workspace / "fixture slow.lua").write_text(LUA_SLOW, encoding="utf8")
         (workspace / "fixture escalate.lua").write_text(LUA + '\nerror("INTENTIONAL_LUA_RAISE")\n', encoding="utf8")
@@ -81,6 +134,22 @@ def verify(bin_path: Path) -> None:
         elapsed = time.monotonic() - start
         assert slow.returncode == 0 and "PROC_IO_READ_ALL_EOF" in slow.stdout, slow
         assert elapsed >= 0.25, elapsed  # The child's finite delay precedes EOF.
+
+        bulk_fixture = workspace / "large child.py"
+        original_bulk = bulk_fixture.read_bytes()
+        bulk = run("fixture bulk.lua")
+        assert bulk.returncode == 0 and "PROC_IO_LARGE_STDOUT_PASS" in bulk.stdout, bulk
+        assert "PROC_IO_MUST_NOT_LEAK" not in bulk.stdout + bulk.stderr, bulk
+        assert bulk_fixture.read_bytes() == original_bulk
+        print("DM_PACKAGED_LUA_LARGE_STDOUT_PASS", "140015 ASCII stdout bytes plus UTF-8, stderr discarded")
+
+        interactive_fixture = workspace / "interactive child.py"
+        original_interactive = interactive_fixture.read_bytes()
+        interactive = run("fixture interactive.lua")
+        assert interactive.returncode == 0 and "PROC_IO_EXACT_LINE_BOUNDARIES_PASS" in interactive.stdout
+        assert "PROC_IO_INTERACTIVE_STDERR_ONLY" not in interactive.stdout + interactive.stderr
+        assert interactive_fixture.read_bytes() == original_interactive
+        print("DM_PACKAGED_LUA_LINE_BOUNDARIES_PASS", "two replies, trailing whitespace, blank line and EOF")
 
         explicit = run("fixture escalate.lua")
         assert explicit.returncode == 1 and "INTENTIONAL_LUA_RAISE" in explicit.stderr, explicit

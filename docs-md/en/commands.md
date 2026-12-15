@@ -86,5 +86,15 @@ not change the enclosing Lua command status unless the script raises
 an error. Use `dm_os.exec` for capturing stdout and stderr separately
 from noninteractive commands. `proc_io.read_all` has no built-in deadline.
 
+For a child that can finish without stdin EOF and may produce more than
+the pipe can hold, drain stdout before calling `wait()`. A child that
+needs both stdin EOF and a large stdout drain requires a different API.
+
+`proc_io.read_line()` retains leading whitespace but trims all trailing
+whitespace, not only LF or CRLF. A blank line and end-of-stream both
+return the empty string. Use a known reply count when empty replies
+are significant. `write(line)` adds a newline and returns false after
+`wait()` has closed the input.
+
 On Linux, run the isolated fixture with a trusted existing binary:
 `python3 scripts/smoke-lua-proc-io.py /path/to/dm`.
