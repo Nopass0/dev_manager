@@ -64,7 +64,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         include:
           - os: ubuntu-latest
-            archive: dm-x86_64-unknown-linux-musl.tar.gz
+            archive: dm-x86_64-unknown-linux-gnu.tar.gz
           - os: windows-latest
             archive: dm-x86_64-pc-windows-msvc.zip
     steps:
@@ -83,6 +83,17 @@ jobs:
           rm -rf dist && mkdir -p dist
           cp target/release/dm dist/
           tar -czf ${{ matrix.archive }} -C dist dm
+      - name: Verify extracted Linux archive
+        if: runner.os == 'Linux'
+        run: |
+          test "${{ matrix.archive }}" = dm-x86_64-unknown-linux-gnu.tar.gz
+          test "$(tar -tzf "${{ matrix.archive }}")" = dm
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          tar -xzf "${{ matrix.archive }}" -C "$scratch"
+          readelf -lW "$scratch/dm" | grep -F '[Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]'
+          cmp target/release/dm "$scratch/dm"
+          "$scratch/dm" --help >/dev/null
       - name: Package (Windows)
         if: runner.os == 'Windows'
         run: |
