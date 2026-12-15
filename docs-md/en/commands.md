@@ -26,6 +26,8 @@ A table of services and their status (`pending/starting/running/stopped/crashed/
 
 ## `dm board`
 
+Card action buttons expose the card title as an accessible description without changing the action name. The Chromium accessibility-tree check is `DM_BINARY=./target/debug/dm node scripts/test-kanban-action-context.cjs`.
+
 You can type the next title while a card saves. The submit button prevents duplicate requests; once the first response arrives, only its unchanged text is cleared. The legacy-board browser check holds a real POST and verifies both cards survive a reload exactly once.
 
 ![Next title typed while the first card is saving (actual Chromium test)](../../assets/kanban-next-card-draft.webp)

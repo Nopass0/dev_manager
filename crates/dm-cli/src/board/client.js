@@ -169,7 +169,9 @@ function render() {
 
       const title = document.createElement('div');
       title.className = 'title';
+      title.id = `board-card-title-${status}-${index}`;
       title.textContent = task.title;
+      card.setAttribute('aria-labelledby', title.id);
       const actions = document.createElement('div');
       actions.className = 'actions';
       if (index > 0) actions.append(cardAction('↑', 'Поднять карточку', () => move(task.id, status, items[index - 1].id)));
@@ -187,6 +189,7 @@ function render() {
       const remove = cardAction('✕', 'Удалить карточку', () => mutate('/api/delete/' + encodeURIComponent(task.id)));
       remove.className = 'del';
       actions.append(remove);
+      for (const button of actions.children) button.setAttribute('aria-describedby', title.id);
       const handle = document.createElement('span');
       handle.className = 'drag-handle';
       handle.textContent = '⠿';
