@@ -543,6 +543,10 @@ function move(id, status, before, onConflict) {
 }
 
 addInput.addEventListener('input', () => { addRevision++; });
+// Enter confirms the current IME candidate, not the quick-add form.
+addInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.isComposing) event.preventDefault();
+});
 addForm.addEventListener('submit', async event => {
   event.preventDefault();
   const title = addInput.value.trim();

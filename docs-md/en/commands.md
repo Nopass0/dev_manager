@@ -26,6 +26,8 @@ A table of services and their status (`pending/starting/running/stopped/crashed/
 
 ## `dm board`
 
+If you use an input method (IME), Enter during composition does not create a card in the add-card field. Press Enter after confirming the text to save.
+
 The three columns are named landmarks. Each reports its card count and, when filtering, the visible count out of the total. The Chromium check is `DM_BINARY=./target/debug/dm node scripts/test-kanban-column-landmarks.cjs`.
 
 Card action buttons expose the card title as an accessible description without changing the action name. The Chromium accessibility-tree check is `DM_BINARY=./target/debug/dm node scripts/test-kanban-action-context.cjs`.
