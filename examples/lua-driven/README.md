@@ -67,7 +67,8 @@ dm_ctx.service("api")       -- get service config
 
 -- Files
 fs.write("/tmp/test", "data")
-fs.read("/tmp/test")
+fs.read("/tmp/test")        -- UTF-8 text, or nil when unreadable
+-- Use fs.copy(source, destination) to preserve binary bytes.
 fs.exists("dist")
 
 -- OS
