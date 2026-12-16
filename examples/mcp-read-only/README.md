@@ -17,6 +17,26 @@ application execution or network listener is enabled.
   `src/fixture.rs:1:11` and `src/fixture.rs:4:5`.
 - `project.markers`, `{"id":"label"}`: range / диапазон `src/fixture.rs:3–5`.
 
+## Optional excerpt / Необязательное чтение фрагмента
+
+Keep the default connection for metadata-only use. To read just the trusted
+fixture, make a separate connection using the same configuration with
+`--allow-source-read` added. First check that
+`access.sourceExcerpts` in the `project.info` reply is true. Use the marker's exact `path`,
+`line` and inclusive `endLine` as `path`, `start` and
+`count = endLine - line + 1` in [the example request](excerpt.example.json).
+It returns lines 3–5 of the fixture. Do not add this flag to clients or
+sessions that should get metadata only.
+
+Для доступа только к метаданным оставьте первую конфигурацию. Чтобы прочитать
+фрагмент доверенного примера, запустите отдельное подключение с теми же
+аргументами и добавьте `--allow-source-read`. Проверьте, что в ответе
+`project.info` поле `access.sourceExcerpts` равно `true`. Возьмите точный
+`path` метки, начальную строку `line` и включённую конечную `endLine`; параметры
+запроса: `path`, `start = line`, `count = endLine - line + 1`.
+[Готовый запрос](excerpt.example.json) возвращает строки 3–5. Если текст
+исходников получать не нужно, не включайте эту опцию.
+
 Each stdio process keeps its own startup snapshot. Restart a server to see source edits; any still-open server keeps its previous snapshot and options.
 
 У каждого процесса stdio свой снимок исходников на момент запуска. Чтобы увидеть правки, перезапустите сервер; уже работающий экземпляр сохранит прежний снимок и параметры.

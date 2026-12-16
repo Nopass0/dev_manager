@@ -93,6 +93,32 @@ async def check_documented_cli(binary: Path) -> None:
                 assert marker.structuredContent == {"markers": [
                     {"id": "label", "path": "src/fixture.rs", "line": 3, "endLine": 5},
                 ]}
+        # The metadata-only startup config stays unchanged. A separate
+        # explicit opt-in reads just the range identified by the same marker.
+        request = json.loads((example / "excerpt.example.json").read_text(encoding="utf-8"))
+        span = marker.structuredContent["markers"][0]
+        assert request == {"tool": "code.read", "arguments": {
+            "path": span["path"], "start": span["line"],
+            "count": span["endLine"] - span["line"] + 1,
+        }}
+        excerpt_process = StdioServerParameters(
+            command=str(binary), args=[*args, "--allow-source-read"], env=env,
+        )
+        async with stdio_client(excerpt_process) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                await validate_project_info(session, workspace, 1, sources=True, markers=True)
+                answer = await session.call_tool(request["tool"], request["arguments"])
+                expected = {"path": "src/fixture.rs", "lines": [
+                    {"number": 3, "text": "pub fn release_label() -> &'static str {"},
+                    {"number": 4, "text": "    RELEASE_LABEL"},
+                    {"number": 5, "text": "}"},
+                ]}
+                assert not answer.isError and answer.structuredContent == expected
+                assert json.loads(answer.content[0].text) == expected
+                schema = next(tool.outputSchema for tool in (await session.list_tools()).tools
+                              if tool.name == "code.read")
+                Draft202012Validator(schema).validate(expected)
         assert source.read_bytes() == original
 
         help_text = subprocess.run([binary, "mcp", "serve", "--help"], cwd=root,
