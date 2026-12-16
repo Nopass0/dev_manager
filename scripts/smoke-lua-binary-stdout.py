@@ -31,6 +31,32 @@ assert(process.wait() == 37)
 log.info("DM_LUA_BINARY_STDOUT_PASS")
 """
 
+EARLY_EOF_CHILD = r"""import os, pathlib, sys, time
+assert pathlib.Path.cwd().samefile(os.environ['DM_BYTES_FIXTURE_CWD'])
+os.write(1, b'header\r\n\x00\xff\x80\n')
+os.close(1)
+
+# Exit only after Lua proves that read_all returned, or fail after a deadline.
+deadline = time.monotonic() + 6
+while not pathlib.Path('after-eof.signal').is_file():
+    if time.monotonic() >= deadline:
+        raise SystemExit(96)
+    time.sleep(0.025)
+os.write(2, b'EARLY_EOF_CHILD_STDERR_ONLY\n')
+raise SystemExit(42)
+"""
+EARLY_EOF_LUA = r"""
+local p = proc_io.spawn([[exec PROBE_COMMAND]])
+assert(p.read_line() == "header")
+assert(p.read_all() == string.char(0, 255, 128, 10))
+assert(p.read_all() == "")
+local gate = assert(io.open("after-eof.signal", "wb"))
+assert(gate:write("ready\n"))
+assert(gate:close())
+assert(p.wait() == 42)
+log.info("DM_LUA_EOF_BEFORE_EXIT_PASS")
+"""
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -77,6 +103,17 @@ def main():
                 or b"BINARY_CHILD_STDERR_ONLY" in run.stdout + run.stderr):
             raise RuntimeError((run.returncode, run.stdout, run.stderr))
         print("DM_LUA_BINARY_STDOUT_PASS: 14 exact bytes, EOF, exit 37")
+        if os.name == "posix":
+            # Replace the test shell so it cannot keep a second stdout writer.
+            child.write_text(EARLY_EOF_CHILD, encoding="utf-8")
+            script.write_text(EARLY_EOF_LUA.replace("PROBE_COMMAND", command, 1), encoding="utf-8")
+            run = subprocess.run([str(binary), "lua", script.name], cwd=project,
+                                 env=env, capture_output=True, timeout=15, check=False)
+            if (run.returncode != 0 or b"DM_LUA_EOF_BEFORE_EXIT_PASS" not in run.stdout
+                    or b"EARLY_EOF_CHILD_STDERR_ONLY" in run.stdout + run.stderr
+                    or (project / "after-eof.signal").read_bytes() != b"ready\n"):
+                raise RuntimeError((run.returncode, run.stdout, run.stderr))
+            print("DM_LUA_EOF_BEFORE_EXIT_PASS: child only exits after Lua sees stdout EOF")
 
 
 if __name__ == "__main__":

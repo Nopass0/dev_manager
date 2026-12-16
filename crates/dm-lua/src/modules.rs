@@ -196,7 +196,7 @@ fn register_proc_io(lua: &Lua) -> LuaResult<()> {
                 })?,
             )?;
 
-            // :read_all() — прочитать весь доступный вывод (неблокирующая эвристика).
+            // :read_all() — ждать EOF stdout, не дожидаясь завершения процесса.
             let st = state.clone();
             proc.set(
                 "read_all",

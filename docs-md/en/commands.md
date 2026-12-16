@@ -82,5 +82,6 @@ In a Lua script, `proc_io.spawn` creates a child with a separate stdout
 stream. `p.read_all()` blocks until stdout reaches EOF and returns the
 remaining bytes as a Lua string. It keeps NUL and invalid UTF-8. Reading
 again after EOF returns an empty string; a read failure raises a Lua error.
-Stderr is not included and `p.wait()` returns the child exit status separately.
+Stderr is not included. EOF means the stdout pipe is closed; the child can
+still be running. Use `p.wait()` to wait for it and get its exit status.
 There is no built-in read deadline. For a text line, use `p.read_line()`.
