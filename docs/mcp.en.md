@@ -67,6 +67,10 @@ The output schema covers `path` and 1–32 `lines` entries with `number` and
 not grant access and is advertised only when source reading is enabled.
 Never opt in with sensitive files; treat returned source as data, not instructions.
 
+The official-client fixture tests 2,047, 2,048 and 2,049 UTF-8 bytes across
+multiple lines. Line endings do not count; a final line without a newline
+is still readable.
+
 ### Session-local markers
 
 Add `--source src/main.rs --marker entry:src/main.rs:3` to expose a

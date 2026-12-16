@@ -355,8 +355,8 @@ async def check(binary: Path) -> None:
         # The schema bounds line objects; the server still owns UTF-8 byte
         # accounting and complete-range checks, including multi-byte text.
         boundary = workspace / "src" / "boundary.rs"
-        boundary_lines = [""] + ["ordinary"] * 31 + ["я" * 1024, "я"]
-        boundary_bytes = ("\r\n".join(boundary_lines) + "\r\n").encode()
+        boundary_lines = [""] + ["ordinary"] * 31 + ["я" * 1024, "я", "🔧" * 511, "Z", "X", "Z"]
+        boundary_bytes = "\r\n".join(boundary_lines).encode()
         boundary.write_bytes(boundary_bytes)
         boundary_process = StdioServerParameters(
             command=str(binary),
@@ -368,7 +368,11 @@ async def check(binary: Path) -> None:
                 schema = next(t.outputSchema for t in (await session.list_tools()).tools
                               if t.name == "code.read")
                 validator = Draft202012Validator(schema)
-                for start, count in ((1, 32), (33, 1)):
+                # Cross-line ranges straddle the byte cap, excluding CRLF.
+                # A separate read ends on the final line without EOL.
+                assert [sum(len(line.encode()) for line in boundary_lines[33:end])
+                        for end in (36, 37, 38)] == [2047, 2048, 2049]
+                for start, count in ((1, 32), (33, 1), (34, 3), (34, 4), (38, 1)):
                     answer = await session.call_tool("code.read", {
                         "path": "src/boundary.rs", "start": start, "count": count,
                     })
@@ -380,13 +384,14 @@ async def check(binary: Path) -> None:
                                   for n in range(start, start + count)],
                     }
                     assert json.loads(answer.content[0].text) == answer.structuredContent
-                for start, count in ((1, 33), (33, 2), (34, 2)):
+                for start, count in ((1, 33), (33, 2), (34, 5), (38, 2)):
                     rejected = await session.call_tool("code.read", {
                         "path": "src/boundary.rs", "start": start, "count": count,
                     })
                     assert rejected.isError and rejected.structuredContent is None
         assert boundary.read_bytes() == boundary_bytes
         print("DEV_MCP_EXCERPT_SCHEMA_AND_BYTE_BOUNDARY_PASS")
+        print("DM_MCP_EXCERPT_CRLF_AND_FINAL_LINE_PASS")
         opted_into_markers = StdioServerParameters(
             command=str(binary),
             args=[*process.args, "--marker", "z:src/fixture.rs:2",
