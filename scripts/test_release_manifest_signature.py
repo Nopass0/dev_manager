@@ -90,6 +90,25 @@ class SignedManifest(unittest.TestCase):
             "status": "signed-manifest-package-bytes-verified", "install_authorized": False})
         self.assertEqual(self.package.read_bytes(), self.payload)
 
+    def test_unselected_release_does_not_read_local_package_or_signature(self):
+        missing = self.root / "not selected"
+        signature_inputs = (missing, missing, self.pin)
+        cases = [
+            (self.release, TAG[1:], TARGET, "not-newer"),
+            (self.release, "1.9.99", "x86_64-unknown-linux-musl", "unsupported-target"),
+            ({**self.release, "draft": True}, "1.9.99", TARGET, "not-a-stable-release"),
+        ]
+        for release, current, target, expected in cases:
+            with self.subTest(expected=expected):
+                with mock.patch.object(planner, "read_bounded", side_effect=AssertionError("read manifest")):
+                    with mock.patch.object(planner, "verify_package_bytes", side_effect=AssertionError("read package")):
+                        self.assertEqual(
+                            planner.plan(release, missing, current, target, signature_inputs,
+                                         package_file=missing),
+                            expected,
+                        )
+        self.assertFalse(missing.exists())
+
     def test_package_size_hash_and_type_are_checked(self):
         for payload, message in (
             (b"x" * 100, "package SHA-256"),

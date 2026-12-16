@@ -55,7 +55,7 @@ checks its exact size and SHA-256 against the signed record. A mismatch exits 2.
 When both checks pass the status is `signed-manifest-package-bytes-verified`;
 `install_authorized` remains `false`. The check does not inspect ZIP entries,
 unpack, download, execute, install, roll back, change PATH, or publish.
-The updater remains off.
+The updater remains off. With complete verification flags, an equal or older version, an unsupported target, or a draft release returns its skip status before reading the saved manifest, key, signature, or local package.
 
 To check both stages with disposable test keys:
 `python -B -m unittest discover -s scripts -p 'test_release_*.py'`.
