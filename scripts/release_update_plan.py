@@ -2,8 +2,11 @@
 
 import argparse
 import hashlib
+import hmac
 import json
+import os
 import re
+import stat
 from pathlib import Path
 
 import release_manifest_signature as signatures
@@ -81,7 +84,34 @@ def checked_asset(assets, name, tag, max_size):
     return asset
 
 
-def plan(release, manifest_file, current, target, signature_inputs=None):
+def verify_package_bytes(path, expected_size, expected_digest):
+    """Check only the bytes of a caller-supplied regular file after authentication."""
+    if not stat.S_ISREG(path.stat().st_mode):
+        raise ValueError("package must be a regular file")
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        observed = os.fstat(stream.fileno())
+        if not stat.S_ISREG(observed.st_mode):
+            raise ValueError("package must be a regular file")
+        if observed.st_size != expected_size:
+            raise ValueError("package size does not match signed manifest")
+        digest = hashlib.sha256()
+        remaining = expected_size
+        while remaining:
+            chunk = stream.read(min(remaining, 1024 * 1024))
+            if not chunk:
+                raise ValueError("package size does not match signed manifest")
+            digest.update(chunk)
+            remaining -= len(chunk)
+        if stream.read(1):
+            raise ValueError("package size does not match signed manifest")
+        if not hmac.compare_digest(digest.hexdigest(), expected_digest):
+            raise ValueError("package SHA-256 does not match signed manifest")
+
+
+def plan(release, manifest_file, current, target, signature_inputs=None, *, package_file=None):
+    if package_file is not None and signature_inputs is None:
+        raise ValueError("package verification requires authenticated manifest inputs")
     installed = version(current)
     package_name = TARGETS.get(target)
     if release.get("draft") is not False or release.get("prerelease") is not False:
@@ -138,6 +168,9 @@ def plan(release, manifest_file, current, target, signature_inputs=None):
         raise ValueError("signature file does not match release asset metadata")
     key = signatures.read_exact(key_path, signatures.KEY_BYTES)
     signatures.verify(raw, signature, key, fingerprint)
+    if package_file is not None:
+        verify_package_bytes(package_file, entry["size"], digest)
+        return "signed-manifest-package-bytes-verified"
     return "metadata-match-signature-verified"
 
 
@@ -150,6 +183,7 @@ def main():
     parser.add_argument("--signature", type=Path, help="saved detached 64-byte Ed25519 signature")
     parser.add_argument("--public-key", type=Path, help="out-of-band DER Ed25519 public key")
     parser.add_argument("--public-key-sha256", help="independently trusted SHA-256 of the DER key")
+    parser.add_argument("--package", type=Path, help="saved regular file; requires signature verification")
     args = parser.parse_args()
     signature_inputs = (args.signature, args.public_key, args.public_key_sha256)
     if any(value is not None for value in signature_inputs):
@@ -158,9 +192,12 @@ def main():
             parser.error("signature verification requires the manifest, signature, key and lower-case SHA-256 pin")
     else:
         signature_inputs = None
+    if args.package is not None and signature_inputs is None:
+        parser.error("--package requires authenticated manifest inputs")
     try:
         release = read_json(args.release, METADATA_LIMIT)
-        status = plan(release, args.manifest, args.current, args.target, signature_inputs)
+        status = plan(release, args.manifest, args.current, args.target, signature_inputs,
+                      package_file=args.package)
     except (OSError, ValueError, RecursionError) as error:
         parser.exit(2, f"release preflight rejected: {error}\n")
     print(json.dumps({"status": status, "install_authorized": False}, separators=(",", ":")))
