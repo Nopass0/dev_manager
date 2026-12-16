@@ -263,3 +263,68 @@ fn branch_reports_checked_out_worktree_failure_and_still_switches_other_repo() {
     }
     assert_eq!(mixed.status.code(), Some(1), "{mixed:?}");
 }
+
+#[test]
+fn stash_reports_locked_index_and_keeps_the_other_stash() {
+    let f = Fixture::new();
+    let first = f.0.join("first");
+    let second = f.0.join("second");
+    for repo in [&first, &second] {
+        fs::write(repo.join("tracked.txt"), b"original\n").unwrap();
+        f.git(repo, &["add", "--", "tracked.txt"]);
+        f.git(
+            repo,
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "-m",
+                "tracked fixture",
+            ],
+        );
+        f.git(repo, &["config", "--local", "user.name", "Fixture"]);
+        f.git(
+            repo,
+            &["config", "--local", "user.email", "fixture@example.invalid"],
+        );
+        f.git(repo, &["config", "--local", "commit.gpgsign", "false"]);
+    }
+    fs::write(first.join("tracked.txt"), b"first local change\n").unwrap();
+    fs::write(second.join("tracked.txt"), b"second local change\n").unwrap();
+    let lock = first.join(".git/index.lock");
+    fs::write(&lock, b"owned test lock\n").unwrap();
+    let before = f.heads();
+
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_dm"));
+    f.env(&mut cmd);
+    let mixed = cmd
+        .current_dir(&f.0)
+        .env("NO_COLOR", "1")
+        .args(["git", "stash"])
+        .output()
+        .expect("run actual dm");
+    let stdout = String::from_utf8_lossy(&mixed.stdout);
+    assert!(
+        stdout.contains("1/2") && stdout.contains('✓') && stdout.contains('✗'),
+        "{mixed:?}"
+    );
+    assert_eq!(f.heads(), before);
+    assert_eq!(fs::read(&lock).unwrap(), b"owned test lock\n");
+    assert_eq!(
+        fs::read(first.join("tracked.txt")).unwrap(),
+        b"first local change\n"
+    );
+    assert_eq!(fs::read(second.join("tracked.txt")).unwrap(), b"original\n");
+    assert!(f.git(&first, &["stash", "list"]).is_empty());
+    assert_eq!(
+        f.git(&second, &["show", "stash@{0}:tracked.txt"]),
+        b"second local change\n"
+    );
+    assert!(f.git(&second, &["status", "--porcelain"]).is_empty());
+    assert_eq!(mixed.status.code(), Some(1), "{mixed:?}");
+}

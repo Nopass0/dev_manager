@@ -47,7 +47,7 @@ Pushes every repository to its `origin`. Each to its own remote.
 Runs the requested Git operation in each configured repository. Inspect
 the individual results: a failure does not stop the remaining repositories
 and does not roll back operations that already succeeded. After the summary,
-Dev Manager exits nonzero if any repository failed.
+Dev Manager exits nonzero if any repository failed. If Git cannot stash in one repository because its index is locked, a stash created in another repository stays there; resolve the failed repository separately.
 
 ## `dm test [svc]`
 Runs tests. Uses `tests.cmd` from the config; if unset — the per-language
