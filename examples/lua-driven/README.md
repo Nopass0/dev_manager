@@ -24,6 +24,20 @@ dmx test          # or: dm lua scripts/integration_test.lua
 dmx monitor       # or: dm lua scripts/monitor.lua
 ```
 
+## Standalone timeout check (Linux)
+
+From this example directory, run the following without Bun or any service:
+
+\`\`\`sh
+dm lua scripts/bounded_command.lua
+DM_LUA_SLOW=1 dm lua scripts/bounded_command.lua
+\`\`\`
+
+The first invocation prints `ready`; the second intentionally fails after
+about one second. GNU `timeout` bounds the child, not the Lua script.
+The script turns the child status of 124 and captured stderr into a CLI failure.
+This fixture is not a service hook or a Windows command.
+
 ## How It Works
 
 The `dm.yaml` configures Lua hooks:
@@ -52,6 +66,10 @@ services:
 -- HTTP requests
 http.get("http://localhost:3000/health")
 
+-- Interactive child process (stdout only; stderr is discarded)
+-- p.read_all() waits for stdout EOF with no built-in timeout.
+-- Use a finite text-producing child and check p.wait() for its exit code.
+
 -- Process management
 proc.find("bun")           -- find PIDs
 proc.rss(pid)              -- memory usage
@@ -67,11 +85,15 @@ dm_ctx.service("api")       -- get service config
 
 -- Files
 fs.write("/tmp/test", "data")
-fs.read("/tmp/test")
+fs.read("/tmp/test")        -- UTF-8 text, or nil when unreadable
+-- Use fs.copy(source, destination) to preserve binary bytes.
 fs.exists("dist")
 
 -- OS
-dm_os.exec("ls")            -- run command
+-- Run a finite trusted shell command in dm's current directory and environment.
+-- exec returns code, stdout and stderr separately; check code explicitly.
+-- It has no built-in timeout and returns text, not exact binary bytes.
+dm_os.exec("ls")
 dm_os.sleep(5000)           -- wait 5s
 
 -- JSON
