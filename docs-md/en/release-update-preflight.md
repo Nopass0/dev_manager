@@ -59,3 +59,10 @@ The updater remains off. With complete verification flags, an equal or older ver
 
 To check both stages with disposable test keys:
 `python -B -m unittest discover -s scripts -p 'test_release_*.py'`.
+
+The Linux CLI smoke also exercises the offline stages through `dm lua`, with
+synthetic metadata and no package, signature or key files. A missing asset is
+reported before reading the local manifest. Omitting the saved manifest gives
+`manifest-not-provided`; matching metadata remains unverified and never
+authorizes installation. Run it with
+`python -B scripts/test-release-preflight-lua.py target/debug/dm`.

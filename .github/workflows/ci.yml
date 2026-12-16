@@ -66,6 +66,10 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      - name: Verify offline release stages through native dm Lua
+        if: runner.os == 'Linux'
+        run: python -B scripts/test-release-preflight-lua.py target/debug/dm
+
   build-release:
     name: Release build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

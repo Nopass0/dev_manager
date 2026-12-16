@@ -59,3 +59,10 @@ python scripts/release_update_plan.py --release release.json --manifest manifest
 
 Проверить оба этапа с одноразовыми тестовыми ключами:
 `python -B -m unittest discover -s scripts -p 'test_release_*.py'`.
+
+Тест Linux проходит офлайн-этапы через `dm lua` на тестовых метаданных,
+без файлов пакета, подписи и ключа. Об отсутствии файла в выпуске скрипт
+сообщает до чтения локального манифеста. Без переданного манифеста ответ
+`manifest-not-provided`; совпадение метаданных не подтверждает подпись и
+не разрешает установку. Команда проверки:
+`python -B scripts/test-release-preflight-lua.py target/debug/dm`.
