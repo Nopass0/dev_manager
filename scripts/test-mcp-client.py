@@ -610,6 +610,7 @@ async def check(binary: Path) -> None:
         await check_independent_snapshots(binary, Path(temp), env)
         await check_search_limit_boundary(binary, Path(temp), env)
         await check_source_count_boundary(binary, Path(temp), env)
+        await check_exact_source_id_roundtrip(binary, Path(temp), env)
         await check_query_utf8_budget(binary, Path(temp), env)
         await check_literal_match_boundaries(binary, Path(temp), env)
         await check_concurrent_metadata_reads(binary, Path(temp), env)
@@ -765,6 +766,55 @@ async def check_source_count_boundary(binary: Path, root: Path, env: dict[str, s
     assert all((workspace / name).read_bytes() == fixture for name in names)
     print("DM_MCP_SOURCE_COUNT_BOUNDARY_PASS")
     print("DM_MCP_SOURCE_PAGINATION_PASS")
+
+
+async def check_exact_source_id_roundtrip(binary: Path, root: Path,
+                                          env: dict[str, str]) -> None:
+    """Reuse the same discovered Unicode ID across three read-only tools."""
+    workspace = root / "explicit Unicode source IDs"
+    (workspace / "src").mkdir(parents=True)
+    name = "src/Файл с пробелом.rs"
+    other_name = "src/other.rs"
+    fixtures = {name: "заголовок\r\nneedle exactly\r\n".encode(),
+                other_name: b"another needle\r\n"}
+    for source_id, raw in fixtures.items():
+        (workspace / source_id).write_bytes(raw)
+    args = ["mcp", "serve", "--workspace", str(workspace), "--source", name,
+            "--source", other_name, "--allow-source-read", "--marker", f"proof:{name}:2"]
+    params = StdioServerParameters(command=str(binary), args=args, env=env)
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            await validate_project_info(session, workspace, 2, sources=True, markers=True)
+            page = await session.call_tool("project.info", {"sourceOffset": 0})
+            assert not page.isError
+            listing = page.structuredContent["sourcePage"]
+            assert listing == {"ids": [other_name, name], "nextOffset": None}
+            source_id = listing["ids"][1]
+
+            async def check(tool, arguments, expected):
+                result = await session.call_tool(tool, arguments)
+                assert not result.isError
+                assert result.structuredContent == expected
+                assert json.loads(result.content[0].text) == expected
+
+            await check("code.search", {"query": "needle", "sourceId": source_id},
+                        {"matches": [{"path": name, "line": 2, "column": 1}], "truncated": False})
+            await check("code.read", {"path": source_id, "start": 2, "count": 1},
+                        {"path": name, "lines": [{"number": 2, "text": "needle exactly"}]})
+            await check("project.markers", {"sourceId": source_id},
+                        {"markers": [{"id": "proof", "path": name, "line": 2}]})
+            wrong_case = source_id.replace("Ф", "ф")
+            assert wrong_case != source_id
+            for tool, arguments in [
+                ("code.search", {"query": "needle", "sourceId": wrong_case}),
+                ("code.read", {"path": wrong_case, "start": 2, "count": 1}),
+            ]:
+                result = await session.call_tool(tool, arguments)
+                assert result.isError and result.structuredContent is None
+            await check("project.markers", {"sourceId": wrong_case}, {"markers": []})
+    assert all((workspace / source_id).read_bytes() == raw for source_id, raw in fixtures.items())
+    print("DM_MCP_DISCOVERED_UNICODE_ID_ROUNDTRIP_PASS")
 
 
 async def check_query_utf8_budget(binary: Path, root: Path, env: dict[str, str]) -> None:
