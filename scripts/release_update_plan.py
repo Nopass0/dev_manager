@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+import release_manifest_signature as signatures
+
 REPOSITORY = "Nopass0/dev_manager"
 TARGETS = {"x86_64-pc-windows-msvc": "dm-x86_64-pc-windows-msvc.zip"}
 MANIFEST = "dm-update-manifest-v1.json"
@@ -40,7 +42,7 @@ def reject_constant(_):
     raise ValueError("non-standard JSON constant")
 
 
-def read_json(path, limit, expected_asset=None):
+def read_bounded(path, limit, expected_asset=None):
     with path.open("rb") as stream:
         data = stream.read(limit + 1)
     if len(data) > limit:
@@ -49,11 +51,19 @@ def read_json(path, limit, expected_asset=None):
         digest = "sha256:" + hashlib.sha256(data).hexdigest()
         if len(data) != expected_asset["size"] or digest != expected_asset.get("digest"):
             raise ValueError("manifest file does not match release asset metadata")
+    return data
+
+
+def decode_json(data):
     obj = json.loads(data.decode("utf-8"), object_pairs_hook=object_pairs,
                      parse_constant=reject_constant)
     if not isinstance(obj, dict):
         raise ValueError("expected a JSON object")
     return obj
+
+
+def read_json(path, limit):
+    return decode_json(read_bounded(path, limit))
 
 
 def checked_asset(assets, name, tag, max_size):
@@ -71,7 +81,7 @@ def checked_asset(assets, name, tag, max_size):
     return asset
 
 
-def plan(release, manifest_file, current, target):
+def plan(release, manifest_file, current, target, signature_inputs=None):
     installed = version(current)
     package_name = TARGETS.get(target)
     if release.get("draft") is not False or release.get("prerelease") is not False:
@@ -91,14 +101,16 @@ def plan(release, manifest_file, current, target):
     manifest_asset = checked_asset(assets, MANIFEST, tag, MANIFEST_LIMIT)
     if manifest_asset is None:
         return "missing-manifest"
-    if not checked_asset(assets, SIGNATURE, tag, 1024):
+    signature_asset = checked_asset(assets, SIGNATURE, tag, 1024)
+    if signature_asset is None:
         return "missing-signature-asset"
     asset = checked_asset(assets, package_name, tag, PACKAGE_LIMIT)
     if asset is None:
         return "missing-package-asset"
     if manifest_file is None:
         return "manifest-not-provided"
-    manifest = read_json(manifest_file, MANIFEST_LIMIT, manifest_asset)
+    raw = read_bounded(manifest_file, MANIFEST_LIMIT, manifest_asset)
+    manifest = decode_json(raw)
     schema = manifest.get("schema")
     if (set(manifest) != {"schema", "version", "packages"}
             or type(schema) is not int or schema != 1 or manifest.get("version") != tag[1:]):
@@ -116,7 +128,17 @@ def plan(release, manifest_file, current, target):
             or entry["size"] != asset["size"] or not isinstance(digest, str)
             or not SHA256.fullmatch(digest) or asset.get("digest") != f"sha256:{digest}"):
         raise ValueError("manifest package metadata does not match release asset")
-    return "metadata-match-signature-unverified"
+    if signature_inputs is None:
+        return "metadata-match-signature-unverified"
+    signature_path, key_path, fingerprint = signature_inputs
+    signature = signatures.read_exact(signature_path, signatures.SIGNATURE_BYTES)
+    signed_asset_digest = "sha256:" + hashlib.sha256(signature).hexdigest()
+    if (signature_asset["size"] != len(signature)
+            or signature_asset.get("digest") != signed_asset_digest):
+        raise ValueError("signature file does not match release asset metadata")
+    key = signatures.read_exact(key_path, signatures.KEY_BYTES)
+    signatures.verify(raw, signature, key, fingerprint)
+    return "metadata-match-signature-verified"
 
 
 def main():
@@ -125,10 +147,20 @@ def main():
     parser.add_argument("--manifest", type=Path, help="saved manifest JSON (untrusted)")
     parser.add_argument("--current", required=True, help="installed stable version without v")
     parser.add_argument("--target", required=True, help="exact Rust target triple")
+    parser.add_argument("--signature", type=Path, help="saved detached 64-byte Ed25519 signature")
+    parser.add_argument("--public-key", type=Path, help="out-of-band DER Ed25519 public key")
+    parser.add_argument("--public-key-sha256", help="independently trusted SHA-256 of the DER key")
     args = parser.parse_args()
+    signature_inputs = (args.signature, args.public_key, args.public_key_sha256)
+    if any(value is not None for value in signature_inputs):
+        if (not all(signature_inputs) or args.manifest is None
+                or not SHA256.fullmatch(args.public_key_sha256)):
+            parser.error("signature verification requires the manifest, signature, key and lower-case SHA-256 pin")
+    else:
+        signature_inputs = None
     try:
         release = read_json(args.release, METADATA_LIMIT)
-        status = plan(release, args.manifest, args.current, args.target)
+        status = plan(release, args.manifest, args.current, args.target, signature_inputs)
     except (OSError, ValueError, RecursionError) as error:
         parser.exit(2, f"release preflight rejected: {error}\n")
     print(json.dumps({"status": status, "install_authorized": False}, separators=(",", ":")))

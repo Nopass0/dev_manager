@@ -43,6 +43,13 @@ jobs:
       - name: Test offline release preflight
         run: python -B -m unittest discover -s scripts -p test_release_update_plan.py
 
+      - name: Test detached release signatures with OpenSSL
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          openssl version | grep -E '^OpenSSL 3\.'
+          python -B -m unittest discover -s scripts -p test_release_manifest_signature.py
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 

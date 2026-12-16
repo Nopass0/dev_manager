@@ -1,0 +1,117 @@
+"""Actual OpenSSL round trips with disposable keys; no production credentials."""
+
+import copy
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+from pathlib import Path
+
+import release_update_plan as planner
+from test_release_update_plan import HASH, PACKAGE, ROOT, TAG, TARGET, asset
+
+
+def openssl(*args):
+    return subprocess.run([shutil.which("openssl"), *map(str, args)], check=True,
+                          capture_output=True, timeout=5)
+
+
+class SignedManifest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="dm signature Подпись ")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.manifest = self.root / "manifest.json"
+        self.signature = self.root / "manifest.sig"
+        self.public = self.root / "public.der"
+        private = self.root / "ephemeral-private.pem"
+        self.manifest.write_bytes(json.dumps(dict(
+            schema=1, version=TAG[1:],
+            packages={TARGET: dict(name=PACKAGE, size=100, sha256=HASH)},
+        )).encode())
+        openssl("genpkey", "-algorithm", "Ed25519", "-out", private)
+        openssl("pkey", "-in", private, "-pubout", "-outform", "DER", "-out", self.public)
+        openssl("pkeyutl", "-sign", "-rawin", "-inkey", private, "-in", self.manifest,
+                "-out", self.signature)
+        private.unlink()
+        self.pin = hashlib.sha256(self.public.read_bytes()).hexdigest()
+        self.release = dict(tag_name=TAG, draft=False, prerelease=False, html_url=f"{ROOT}/tag/{TAG}",
+                            assets=[asset(planner.MANIFEST, 1), asset(planner.SIGNATURE, 1),
+                                    asset(PACKAGE, 100)])
+        self.bind(0, self.manifest)
+        self.bind(1, self.signature)
+
+    def bind(self, index, path):
+        content = path.read_bytes()
+        self.release["assets"][index].update(
+            size=len(content), digest="sha256:" + hashlib.sha256(content).hexdigest())
+
+    def plan(self, *, key=None, pin=None, release=None):
+        return planner.plan(self.release if release is None else release, self.manifest,
+                            "1.9.99", TARGET,
+                            (self.signature, key or self.public, pin or self.pin))
+
+    def test_valid_signature_cli_is_not_install_authorization(self):
+        release = self.root / "saved release.json"
+        release.write_text(json.dumps(self.release), encoding="utf-8")
+        executable = [sys.executable, str(planner.__file__), "--release", str(release),
+                      "--manifest", str(self.manifest), "--current", "1.9.99", "--target", TARGET]
+        flags = ["--signature", str(self.signature), "--public-key", str(self.public),
+                 "--public-key-sha256", self.pin]
+        ok = subprocess.run(executable + flags, check=True, capture_output=True, text=True, timeout=8)
+        self.assertEqual(json.loads(ok.stdout), {
+            "status": "metadata-match-signature-verified", "install_authorized": False})
+        bad = subprocess.run(executable + flags[:2], capture_output=True, text=True, timeout=8)
+        self.assertEqual(bad.returncode, 2)
+        self.assertFalse(bad.stdout)
+
+    def test_changed_exact_manifest_bytes_fail_even_if_metadata_is_rebound(self):
+        self.manifest.write_bytes(self.manifest.read_bytes() + b"\n")
+        self.bind(0, self.manifest)
+        with self.assertRaisesRegex(ValueError, "signature verification failed"):
+            self.plan()
+
+    def test_changed_signature_fails_after_release_digest_is_rebound(self):
+        data = self.signature.read_bytes()
+        self.signature.write_bytes(bytes([data[0] ^ 1]) + data[1:])
+        with self.assertRaisesRegex(ValueError, "does not match release asset"):
+            self.plan()
+        self.bind(1, self.signature)
+        with self.assertRaisesRegex(ValueError, "signature verification failed"):
+            self.plan()
+
+    def test_wrong_pin_and_wrong_key_fail_independently(self):
+        with self.assertRaisesRegex(ValueError, "fingerprint mismatch"):
+            self.plan(pin="e" * 64)
+        other = self.root / "different.der"
+        private = self.root / "different.pem"
+        openssl("genpkey", "-algorithm", "ED25519", "-out", private)
+        openssl("pkey", "-in", private, "-pubout", "-outform", "DER", "-out", other)
+        private.unlink()
+        with self.assertRaisesRegex(ValueError, "fingerprint mismatch"):
+            self.plan(key=other)
+        with self.assertRaisesRegex(ValueError, "signature verification failed"):
+            self.plan(key=other, pin=hashlib.sha256(other.read_bytes()).hexdigest())
+
+    def test_signature_is_bounded_and_no_backend_is_not_success(self):
+        with mock.patch.object(shutil, "which", return_value=None):
+            with self.assertRaisesRegex(ValueError, "OpenSSL 3.x is required"):
+                self.plan()
+        self.signature.write_bytes(self.signature.read_bytes() + b"\0")
+        self.bind(1, self.signature)
+        with self.assertRaisesRegex(ValueError, "exactly 64"):
+            self.plan()
+
+    def test_signature_does_not_accept_wrong_release_metadata(self):
+        release = copy.deepcopy(self.release)
+        release["assets"][-1]["digest"] = "sha256:" + "1" * 64
+        with self.assertRaisesRegex(ValueError, "package metadata does not match"):
+            self.plan(release=release)
+
+
+if __name__ == "__main__":
+    unittest.main()

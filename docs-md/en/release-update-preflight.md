@@ -26,11 +26,27 @@ A package entry contains `name`, positive byte `size`, and lowercase hex
 checks the downloaded manifest's bytes against saved metadata and compares
 the package record with the release's SHA-256 and size.
 
-`metadata-match-signature-unverified` means metadata agrees, not that it can
-be trusted. The command **always** reports `install_authorized: false`. It
-does not verify signature bytes, read or extract a package, open a network
-connection, or change PATH. Invalid inputs exit 2. A pinned public key, actual
-signature and archive verification, and installation/rollback are separate
-steps; no release is published by this tool.
+## Optional signature verification
 
-Run the synthetic checks with `python -B -m unittest discover -s scripts -p test_release_update_plan.py`.
+`metadata-match-signature-unverified` means only that metadata agrees. For
+signature verification, add the following options to the command above:
+
+```text
+--signature manifest.sig --public-key trusted.der --public-key-sha256 <trusted-lowercase-sha256>
+```
+
+Use OpenSSL 3.x from a trusted installation. The signature is a raw 64-byte
+Ed25519 signature over the **exact** manifest file, including line endings.
+Obtain the Ed25519 DER SubjectPublicKeyInfo public key and its SHA-256 pin
+through an independent trusted channel, not from the release being checked.
+The release's own signature hash only checks that the saved file matches its
+asset record. The pinned key performs the separate authenticity check.
+
+On success, the status is `metadata-match-signature-verified` and
+**`install_authorized` remains `false`**. A bad pin, altered bytes, missing
+verifier, or bad signature exits 2. There is no bundled production key, no
+package-byte verification or extraction, network access, installation,
+rollback, PATH change, or release publishing. The updater remains off.
+
+To check both stages with disposable test keys:
+`python -B -m unittest discover -s scripts -p 'test_release_*.py'`.
