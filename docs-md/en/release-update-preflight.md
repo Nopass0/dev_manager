@@ -66,3 +66,5 @@ reported before reading the local manifest. Omitting the saved manifest gives
 `manifest-not-provided`; matching metadata remains unverified and never
 authorizes installation. Run it with
 `python -B scripts/test-release-preflight-lua.py target/debug/dm`.
+
+The same check distinguishes a missing target in a saved manifest from byte mismatch: the former returns `missing-manifest-target`; the latter exits 2 even if the JSON content and file size are unchanged.

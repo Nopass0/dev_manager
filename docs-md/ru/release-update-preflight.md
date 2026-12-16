@@ -66,3 +66,5 @@ python scripts/release_update_plan.py --release release.json --manifest manifest
 `manifest-not-provided`; совпадение метаданных не подтверждает подпись и
 не разрешает установку. Команда проверки:
 `python -B scripts/test-release-preflight-lua.py target/debug/dm`.
+
+Тест также различает отсутствие целевой платформы в манифесте (`missing-manifest-target`) и несовпадение байтов (код 2, даже если JSON и размер файла не изменились).
