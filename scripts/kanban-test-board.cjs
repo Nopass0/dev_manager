@@ -18,10 +18,7 @@ function reservePort() {
   });
 }
 
-async function withBoard(binary, run) {
-  assert.ok(binary, 'Pass a tested dm executable via DM_BINARY');
-  const executable = await realpath(binary);
-  const cwd = await mkdtemp(path.join(tmpdir(), 'dm-kanban-proof-'));
+async function runBoard(executable, cwd, run) {
   let child;
   let stopped;
   try {
@@ -57,8 +54,37 @@ async function withBoard(binary, run) {
       if (child.exitCode === null && child.signalCode === null) child.kill();
       await stopped;
     }
-    await rm(cwd, { recursive: true, force: true });
   }
 }
 
-module.exports = { withBoard };
+// The test owns one directory. A restart always waits for the old child to
+// close, assigns a fresh loopback listener and keeps only that test's files.
+async function withBoardSessions(binary, run) {
+  assert.ok(binary, 'Pass a tested dm executable via DM_BINARY');
+  const executable = await realpath(binary);
+  const cwd = await mkdtemp(path.join(tmpdir(), 'dm-kanban-proof-'));
+  let active;
+  let closed = false;
+  const start = callback => {
+    assert.ok(!closed, 'the owned board directory has been closed');
+    assert.ok(!active, 'finish the previous owned board session before restarting');
+    active = runBoard(executable, cwd, callback).finally(() => { active = undefined; });
+    return active;
+  };
+  try {
+    return await run(start, cwd);
+  } finally {
+    closed = true;
+    try {
+      if (active) await active;
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  }
+}
+
+function withBoard(binary, run) {
+  return withBoardSessions(binary, start => start(run));
+}
+
+module.exports = { withBoard, withBoardSessions };

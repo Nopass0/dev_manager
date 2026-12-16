@@ -44,6 +44,8 @@ Two-edit check: the fresh write persists, the stale write returns 409 without ch
 
 `DM_BINARY=/path/to/dm node scripts/test-kanban-owned-edit-conflict.cjs`.
 
+The separate `scripts/test-kanban-restart.cjs` check starts two sequential server processes for one temporary board. It verifies that edits and card identity survive a restart, a stale save still returns 409 without changing the file, and an explicit retry preserves the saved description and the neighboring card.
+
 Light and dark themes in Chromium at 390 px:
 
 To check a live reduced-motion change while the move dialog is open, run `DM_BINARY=./target/debug/dm node scripts/test-kanban-reduced-motion.cjs`. The disposable board verifies button transitions, retained keyboard focus, Escape cancellation without writing, one explicit save and persistence after reload.
