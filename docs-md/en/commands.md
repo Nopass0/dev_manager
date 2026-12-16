@@ -38,6 +38,12 @@ You can type the next title while a card saves. The submit button prevents dupli
 
 Use the board’s **Theme** control to follow your system or force Light or Dark. System mode updates live; an explicit preference is remembered by this browser for the same address and port, never in `.dm/board.json`. Button transitions are disabled with reduced motion. Browser check: start `dm board 19127` in a separate empty directory, then run `node scripts/test-kanban-theme.cjs`.
 
+With `DM_BINARY` set to the tested executable, run `node scripts/test-kanban-fixture-isolation.cjs` to check that two temporary boards stay separate and the test deletes a board even when its callback fails. This check does not start Chromium.
+
+Two-edit check: the fresh write persists, the stale write returns 409 without changing disk bytes, and an explicit retry preserves both intended changes.
+
+`DM_BINARY=/path/to/dm node scripts/test-kanban-owned-edit-conflict.cjs`.
+
 Light and dark themes in Chromium at 390 px:
 
 To check a live reduced-motion change while the move dialog is open, run `DM_BINARY=./target/debug/dm node scripts/test-kanban-reduced-motion.cjs`. The disposable board verifies button transitions, retained keyboard focus, Escape cancellation without writing, one explicit save and persistence after reload.
