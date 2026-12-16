@@ -40,6 +40,8 @@ Use the board’s **Theme** control to follow your system or force Light or Dark
 
 Light and dark themes in Chromium at 390 px:
 
+To check a live reduced-motion change while the move dialog is open, run `DM_BINARY=./target/debug/dm node scripts/test-kanban-reduced-motion.cjs`. The disposable board verifies button transitions, retained keyboard focus, one explicit save and persistence after reload.
+
 ![Light Kanban theme](../../assets/kanban-theme-light.webp)
 ![Dark Kanban theme](../../assets/kanban-theme-dark.webp)
 
