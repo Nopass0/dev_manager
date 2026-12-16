@@ -53,7 +53,7 @@ linter:                          # code analyzer
   auto_fix: false                # auto-remove unused code
 ```
 
-When a child config or environment overlay omits `env_file`, it inherits the preceding path. An explicit `env_file: .env` selects the default filename again. The path is resolved from the final project root.
+When a child config or environment overlay omits `env_file`, it inherits the preceding path. An explicit `env_file: .env` selects the default filename again. The path is resolved from the final project root. If the selected file is missing, `dm env sync` does not fall back to the inherited file. A service with no matching variables in the selected file keeps its existing `.env`. Running the command inside that service does not change the project-root lookup.
 
 ## Service fields in detail
 
