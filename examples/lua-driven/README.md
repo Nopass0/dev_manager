@@ -52,6 +52,10 @@ services:
 -- HTTP requests
 http.get("http://localhost:3000/health")
 
+-- Interactive child process (stdout only; stderr is discarded)
+-- p.read_all() waits for stdout EOF with no built-in timeout.
+-- Use a finite text-producing child and check p.wait() for its exit code.
+
 -- Process management
 proc.find("bun")           -- find PIDs
 proc.rss(pid)              -- memory usage
