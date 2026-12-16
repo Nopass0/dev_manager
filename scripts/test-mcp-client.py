@@ -584,6 +584,7 @@ async def check(binary: Path) -> None:
         await check_independent_snapshots(binary, Path(temp), env)
         await check_search_limit_boundary(binary, Path(temp), env)
         await check_source_count_boundary(binary, Path(temp), env)
+        await check_query_utf8_budget(binary, Path(temp), env)
         await check_literal_match_boundaries(binary, Path(temp), env)
         await check_concurrent_metadata_reads(binary, Path(temp), env)
         await check_independent_snapshot_generations(binary, Path(temp), env)
@@ -707,6 +708,40 @@ async def check_source_count_boundary(binary: Path, root: Path, env: dict[str, s
     assert b"at most 64 source files" in over.stderr
     assert all((workspace / name).read_bytes() == fixture for name in names)
     print("DM_MCP_SOURCE_COUNT_BOUNDARY_PASS")
+
+
+async def check_query_utf8_budget(binary: Path, root: Path, env: dict[str, str]) -> None:
+    """Verify the documented UTF-8 byte budget with ordinary multibyte queries."""
+    project = root / "unicode queries"
+    project.mkdir()
+    name = "строки.rs"
+    source = project / name
+    latin, emoji = "é" * 128, "🧊" * 64
+    data = f"key {latin}\r\nsecond {emoji}\r\n".encode("utf-8")
+    source.write_bytes(data)
+    params = StdioServerParameters(command=str(binary), env=env, args=[
+        "mcp", "serve", "--workspace", str(project), "--source", name,
+    ])
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            for needle, line, column in ((latin, 1, 5), (emoji, 2, 8)):
+                assert len(needle.encode("utf-8")) == 256
+                result = await session.call_tool("code.search", {"query": needle, "sourceId": name})
+                expected = {"matches": [{"path": name, "line": line, "column": column}],
+                            "truncated": False}
+                assert not result.isError and result.structuredContent == expected
+                assert json.loads(result.content[0].text) == expected
+                too_long = await session.call_tool("code.search", {
+                    "query": needle + "a", "sourceId": name,
+                })
+                assert too_long.isError
+            still_readable = await session.call_tool("code.search", {"query": "second"})
+            assert still_readable.structuredContent == {
+                "matches": [{"path": name, "line": 2, "column": 1}], "truncated": False,
+            }
+    assert source.read_bytes() == data
+    print("DM_MCP_QUERY_UTF8_BUDGET_PASS")
 
 
 async def check_search_limit_boundary(binary: Path, root: Path, env: dict[str, str]) -> None:

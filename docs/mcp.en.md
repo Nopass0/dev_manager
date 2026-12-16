@@ -16,6 +16,8 @@ Precomposed and decomposed spellings are distinct literal queries.
 Punctuation is literal (for example, `.*` searches for a dot and an asterisk). Results within one line never overlap: `aa` in `aaaaa` matches columns 1 and 3. The final line is searchable with or without a trailing newline.
 They are not UTF-8 byte offsets, UTF-16 offsets, or visual columns. The max result count is 100; the
 default is 20. Restart to refresh the snapshot after code changes.
+The query itself is limited to 256 UTF-8 bytes, not 256 characters. For example,
+128 copies of `é` or 64 copies of `🧊` fit exactly; one more ASCII byte exceeds the limit.
 
 Use trusted workspaces and never select files with secrets. Sources are
 explicit, regular, visible UTF-8 files in allowed code formats, up to 64 files
