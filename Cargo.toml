@@ -24,6 +24,7 @@ members = [
     "crates/dm-deploy",
     "crates/dm-installer",
     "crates/dm-lua",
+    "crates/dm-mcp",
 ]
 
 [workspace.package]
@@ -43,7 +44,7 @@ tokio = { version = "1", features = ["full"] }
 # --- Сериализация / конфиг ---
 serde = { version = "1", features = ["derive"] }
 serde_yaml = "0.9"
-serde_json = "1"
+serde_json = "1.0.157"
 indexmap = { version = "2", features = ["serde"] }
 
 # --- CLI / ошибки / логи ---
@@ -78,6 +79,7 @@ dm-analysis  = { path = "crates/dm-analysis" }
 dm-deploy    = { path = "crates/dm-deploy" }
 dm-installer = { path = "crates/dm-installer" }
 dm-lua       = { path = "crates/dm-lua" }
+dm-mcp       = { path = "crates/dm-mcp" }
 
 # Оптимизируем только то, что отдаём пользователям; зависимости — быстро.
 [profile.release]

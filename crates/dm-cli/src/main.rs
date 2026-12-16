@@ -12,12 +12,6 @@ use dm_cli::{Cli, run};
 
 #[tokio::main]
 async fn main() {
-    // Минимальный логгер; уровень задаётся через RUST_LOG.
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .with_target(false)
-        .try_init();
-
     // Если вызван как dmx — преобразуем аргументы в форму `dm x <name> ...`.
     let invoked_as_dmx = std::env::args_os()
         .next()
@@ -38,6 +32,15 @@ async fn main() {
     }
 
     let cli = Cli::parse_from(std::iter::once("dm".to_string()).chain(args));
+    let logger = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .with_target(false);
+    if matches!(&cli.command, dm_cli::Command::Mcp { .. }) {
+        // stdout is reserved for MCP messages, including at RUST_LOG=trace.
+        let _ = logger.with_writer(std::io::stderr).try_init();
+    } else {
+        let _ = logger.try_init();
+    }
     if let Err(e) = run(cli).await {
         eprintln!("ошибка: {e}");
         std::process::exit(1);
