@@ -85,3 +85,4 @@ again after EOF returns an empty string; a read failure raises a Lua error.
 Stderr is not included. EOF means the stdout pipe is closed; the child can
 still be running. Use `p.wait()` to wait for it and get its exit status.
 There is no built-in read deadline. For a text line, use `p.read_line()`.
+Each child has its own stdout and exit status. The CLI smoke test covers an empty pipe and a binary pipe open at the same time.

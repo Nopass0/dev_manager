@@ -57,6 +57,25 @@ assert(p.wait() == 42)
 log.info("DM_LUA_EOF_BEFORE_EXIT_PASS")
 """
 
+PAIR_CHILD = r"""import sys
+if sys.argv[1:] == ["empty"]:
+    sys.stderr.buffer.write(b'EMPTY_CHILD_STDERR_ONLY\n')
+    raise SystemExit(41)
+assert sys.argv[1:] == ["binary"]
+sys.stdout.buffer.write(bytes([0, 255, 128, 13, 10]))
+raise SystemExit(43)
+"""
+PAIR_LUA = r"""
+local empty = proc_io.spawn([[PROBE_COMMAND empty]])
+local binary = proc_io.spawn([[PROBE_COMMAND binary]])
+assert(empty.read_all() == "" and empty.read_all() == "")
+assert(binary.read_all() == string.char(0, 255, 128, 13, 10))
+assert(binary.read_all() == "")
+assert(binary.wait() == 43)
+assert(empty.wait() == 41)
+log.info("DM_LUA_TWO_INDEPENDENT_PIPES_PASS")
+"""
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -103,6 +122,14 @@ def main():
                 or b"BINARY_CHILD_STDERR_ONLY" in run.stdout + run.stderr):
             raise RuntimeError((run.returncode, run.stdout, run.stderr))
         print("DM_LUA_BINARY_STDOUT_PASS: 14 exact bytes, EOF, exit 37")
+        child.write_text(PAIR_CHILD, encoding="utf-8")
+        script.write_text(PAIR_LUA.replace("PROBE_COMMAND", command), encoding="utf-8")
+        run = subprocess.run([str(binary), "lua", script.name], cwd=project,
+                             env=env, capture_output=True, timeout=15, check=False)
+        if (run.returncode != 0 or b"DM_LUA_TWO_INDEPENDENT_PIPES_PASS" not in run.stdout
+                or b"EMPTY_CHILD_STDERR_ONLY" in run.stdout + run.stderr):
+            raise RuntimeError((run.returncode, run.stdout, run.stderr))
+        print("DM_LUA_TWO_INDEPENDENT_PIPES_PASS: empty and binary pipes, EOF, exits 41 and 43")
         if os.name == "posix":
             # Replace the test shell so it cannot keep a second stdout writer.
             child.write_text(EARLY_EOF_CHILD, encoding="utf-8")
