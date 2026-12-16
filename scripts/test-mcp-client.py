@@ -615,6 +615,7 @@ async def check(binary: Path) -> None:
         await check_independent_snapshots(binary, Path(temp), env)
         await check_search_limit_boundary(binary, Path(temp), env)
         await check_source_count_boundary(binary, Path(temp), env)
+        await check_source_file_byte_boundary(binary, Path(temp), env)
         await check_exact_source_id_roundtrip(binary, Path(temp), env)
         await check_query_utf8_budget(binary, Path(temp), env)
         await check_literal_match_boundaries(binary, Path(temp), env)
@@ -771,6 +772,52 @@ async def check_source_count_boundary(binary: Path, root: Path, env: dict[str, s
     assert all((workspace / name).read_bytes() == fixture for name in names)
     print("DM_MCP_SOURCE_COUNT_BOUNDARY_PASS")
     print("DM_MCP_SOURCE_PAGINATION_PASS")
+
+
+async def check_source_file_byte_boundary(binary: Path, root: Path,
+                                          env: dict[str, str]) -> None:
+    """A complete file at the startup snapshot cap is never silently truncated."""
+    workspace = root / "source byte limit"
+    workspace.mkdir()
+    source_id = "точная граница.rs"
+    source = workspace / source_id
+    tail = "é LAST_TOKEN"
+    suffix = b"\r\n" + tail.encode()
+    size = 128 * 1024
+    data = b"//" + b"x" * (size - 2 - len(suffix)) + suffix
+    assert len(data) == size
+    source.write_bytes(data)
+    args = ["mcp", "serve", "--workspace", str(workspace), "--source", source_id,
+            "--allow-source-read", "--marker", f"tail:{source_id}:2"]
+    params = StdioServerParameters(command=str(binary), args=args, env=env)
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            await validate_project_info(session, workspace, 1, sources=True, markers=True)
+            tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+            cases = [
+                ("code.search", {"query": "LAST_TOKEN", "sourceId": source_id},
+                 {"matches": [{"path": source_id, "line": 2, "column": 3}], "truncated": False}),
+                ("project.markers", {"id": "tail"},
+                 {"markers": [{"id": "tail", "path": source_id, "line": 2}]}),
+                ("code.read", {"path": source_id, "start": 2, "count": 1},
+                 {"path": source_id, "lines": [{"number": 2, "text": tail}]}),
+            ]
+            for tool, arguments, expected in cases:
+                answer = await session.call_tool(tool, arguments)
+                assert not answer.isError and answer.structuredContent == expected
+                assert json.loads(answer.content[0].text) == expected
+                Draft202012Validator(tools[tool].outputSchema).validate(expected)
+    assert source.read_bytes() == data
+
+    larger = data + b"!"
+    source.write_bytes(larger)
+    rejected = subprocess.run([str(binary), *args], cwd=workspace, input=b"",
+                              capture_output=True, timeout=5, env={**os.environ, **env})
+    assert rejected.returncode != 0 and not rejected.stdout
+    assert b"128 KiB" in rejected.stderr, rejected.stderr
+    assert source.read_bytes() == larger
+    print("DM_MCP_SOURCE_FILE_BYTE_BOUNDARY_PASS")
 
 
 async def check_exact_source_id_roundtrip(binary: Path, root: Path,
