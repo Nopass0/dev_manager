@@ -40,6 +40,9 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
+      - name: Test offline release preflight
+        run: python -B -m unittest discover -s scripts -p test_release_update_plan.py
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 
