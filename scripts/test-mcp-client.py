@@ -583,6 +583,7 @@ async def check(binary: Path) -> None:
         assert source.read_bytes() == expected and long_source.read_bytes() == source_fixture
         await check_independent_snapshots(binary, Path(temp), env)
         await check_search_limit_boundary(binary, Path(temp), env)
+        await check_source_count_boundary(binary, Path(temp), env)
         await check_literal_match_boundaries(binary, Path(temp), env)
         await check_concurrent_metadata_reads(binary, Path(temp), env)
         await check_independent_snapshot_generations(binary, Path(temp), env)
@@ -673,6 +674,39 @@ async def check_independent_snapshots(binary: Path, root: Path, env: dict[str, s
         ]
         assert await find(fresh, "alpha") == {"matches": [], "truncated": False}
     assert a.read_bytes() == a_edited and b.read_bytes() == b_initial
+
+
+
+async def check_source_count_boundary(binary: Path, root: Path, env: dict[str, str]) -> None:
+    """The exact source cap is accepted without silently including another file."""
+    workspace = root / "source cap project"
+    (workspace / "src").mkdir(parents=True)
+    names = [f"src/member {i:02d}.rs" for i in range(65)]
+    fixture = b"snapshot member\r\n"
+    for name in names:
+        (workspace / name).write_bytes(fixture)
+    base = ["mcp", "serve", "--workspace", str(workspace)]
+    # Reverse the arguments to show that search output uses stable source IDs.
+    selected = [part for name in reversed(names[:64]) for part in ("--source", name)]
+    params = StdioServerParameters(command=str(binary), args=[*base, *selected], env=env)
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            await validate_project_info(session, workspace, 64)
+            result = await session.call_tool("code.search", {"query": "snapshot member", "limit": 65})
+            expected = {
+                "matches": [{"path": name, "line": 1, "column": 1} for name in names[:64]],
+                "truncated": False,
+            }
+            assert not result.isError and result.structuredContent == expected
+            assert json.loads(result.content[0].text) == expected
+            assert {tool.name for tool in (await session.list_tools()).tools} == {"project.info", "code.search"}
+    over = subprocess.run([str(binary), *base, *selected, "--source", names[64]],
+                          input=b"", capture_output=True, timeout=5, env={**os.environ, **env})
+    assert over.returncode != 0 and not over.stdout
+    assert b"at most 64 source files" in over.stderr
+    assert all((workspace / name).read_bytes() == fixture for name in names)
+    print("DM_MCP_SOURCE_COUNT_BOUNDARY_PASS")
 
 
 async def check_search_limit_boundary(binary: Path, root: Path, env: dict[str, str]) -> None:

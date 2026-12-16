@@ -96,3 +96,5 @@ To narrow the search to a section, also supply an inclusive one-based `lineRange
 `{"query":"needle","sourceId":"src/fixture.rs","lineRange":{"start":2,"end":4}}`
 
 The `code.search` output schema lists only metadata: up to 100 `path` / `line` / `column` locations and the `truncated` flag. It has no source text fields and does not change the response or permissions.
+
+The official-client test covers exactly 64 explicit sources. A 65th source is rejected before the session starts; only selected files appear in search.
