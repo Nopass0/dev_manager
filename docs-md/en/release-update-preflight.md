@@ -1,0 +1,70 @@
+# Release update preflight
+
+Automatic updates are **off**. `dm update` still updates projects, not the
+Dev Manager binary. [Issue #2](https://github.com/Nopass0/dev_manager/issues/2)
+tracks the updater.
+
+Maintainers can check saved JSON without downloading a binary or modifying an
+installation. Save the public [GitHub release response](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)
+for `Nopass0/dev_manager` and, if present, the manifest from that same tag:
+
+```sh
+python scripts/release_update_plan.py --release release.json --manifest manifest.json --current 1.0.0 --target x86_64-pc-windows-msvc
+```
+
+Use the installed version without `v`. This checks the one supplied release; it
+does not search old tags. It skips drafts, prereleases, and equal or older versions.
+Omit `--manifest` to check version and asset presence alone. Only the Windows
+x86-64 MSVC package is in the pilot allowlist. Linux/macOS builds and CI artifacts
+are not eligible. An absent asset never falls back to source archives.
+
+The proposed manifest is UTF-8 JSON with schema `1`, a three-field stable
+`version` without `v`, and a `packages` object keyed by the exact Rust target.
+A package entry contains `name`, positive byte `size`, and lowercase hex
+`sha256`. The expected manifest and detached signature asset names are
+`dm-update-manifest-v1.json` and `dm-update-manifest-v1.json.sig`. The preflight
+checks the downloaded manifest's bytes against saved metadata and compares
+the package record with the release's SHA-256 and size.
+
+## Optional signature verification
+
+`metadata-match-signature-unverified` means only that metadata agrees. For
+signature verification, add the following options to the command above:
+
+```text
+--signature manifest.sig --public-key trusted.der --public-key-sha256 <trusted-lowercase-sha256>
+```
+
+Use OpenSSL 3.x from a trusted installation. The signature is a raw 64-byte
+Ed25519 signature over the **exact** manifest file, including line endings.
+Obtain the Ed25519 DER SubjectPublicKeyInfo public key and its SHA-256 pin
+through an independent trusted channel, not from the release being checked.
+The release's own signature hash only checks that the saved file matches its
+asset record. The pinned key performs the separate authenticity check.
+
+On success, the status is `metadata-match-signature-verified` and
+**`install_authorized` remains `false`**. A bad pin, altered bytes, missing
+verifier, or bad signature exits 2. There is no bundled production key.
+
+## Optional check of saved package bytes
+
+After providing the signature and trusted key above, add
+`--package ./dm-x86_64-pc-windows-msvc.zip` to verify a local regular file.
+Only after the manifest is authenticated, the script streams the file and
+checks its exact size and SHA-256 against the signed record. A mismatch exits 2.
+When both checks pass the status is `signed-manifest-package-bytes-verified`;
+`install_authorized` remains `false`. The check does not inspect ZIP entries,
+unpack, download, execute, install, roll back, change PATH, or publish.
+The updater remains off. With complete verification flags, an equal or older version, an unsupported target, or a draft release returns its skip status before reading the saved manifest, key, signature, or local package.
+
+To check both stages with disposable test keys:
+`python -B -m unittest discover -s scripts -p 'test_release_*.py'`.
+
+The Linux CLI smoke also exercises the offline stages through `dm lua`, with
+synthetic metadata and no package, signature or key files. A missing asset is
+reported before reading the local manifest. Omitting the saved manifest gives
+`manifest-not-provided`; matching metadata remains unverified and never
+authorizes installation. Run it with
+`python -B scripts/test-release-preflight-lua.py target/debug/dm`.
+
+The same check distinguishes a missing target in a saved manifest from byte mismatch: the former returns `missing-manifest-target`; the latter exits 2 even if the JSON content and file size are unchanged.

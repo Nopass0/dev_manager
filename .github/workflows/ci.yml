@@ -40,6 +40,16 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
+      - name: Test offline release preflight
+        run: python -B -m unittest discover -s scripts -p test_release_update_plan.py
+
+      - name: Test detached release signatures with OpenSSL
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          openssl version | grep -E '^OpenSSL 3\.'
+          python -B -m unittest discover -s scripts -p test_release_manifest_signature.py
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 
@@ -55,6 +65,10 @@ jobs:
 
       - name: Test
         run: cargo test --workspace
+
+      - name: Verify offline release stages through native dm Lua
+        if: runner.os == 'Linux'
+        run: python -B scripts/test-release-preflight-lua.py target/debug/dm
 
   build-release:
     name: Release build (${{ matrix.os }})

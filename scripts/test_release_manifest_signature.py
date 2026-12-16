@@ -1,0 +1,193 @@
+"""Actual OpenSSL round trips with disposable keys; no production credentials."""
+
+import copy
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+from pathlib import Path
+
+import release_update_plan as planner
+from test_release_update_plan import PACKAGE, ROOT, TAG, TARGET, asset
+
+
+def openssl(*args):
+    return subprocess.run([shutil.which("openssl"), *map(str, args)], check=True,
+                          capture_output=True, timeout=5)
+
+
+class SignedManifest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="dm signature Подпись ")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.manifest = self.root / "manifest.json"
+        self.signature = self.root / "manifest.sig"
+        self.public = self.root / "public.der"
+        self.package = self.root / "архив test.zip"
+        self.payload = bytes(range(100))
+        self.package.write_bytes(self.payload)
+        private = self.root / "ephemeral-private.pem"
+        self.manifest.write_bytes(json.dumps(dict(
+            schema=1, version=TAG[1:],
+            packages={TARGET: dict(name=PACKAGE, size=100, sha256=hashlib.sha256(self.payload).hexdigest())},
+        )).encode())
+        openssl("genpkey", "-algorithm", "Ed25519", "-out", private)
+        openssl("pkey", "-in", private, "-pubout", "-outform", "DER", "-out", self.public)
+        openssl("pkeyutl", "-sign", "-rawin", "-inkey", private, "-in", self.manifest,
+                "-out", self.signature)
+        private.unlink()
+        self.pin = hashlib.sha256(self.public.read_bytes()).hexdigest()
+        self.release = dict(tag_name=TAG, draft=False, prerelease=False, html_url=f"{ROOT}/tag/{TAG}",
+                            assets=[asset(planner.MANIFEST, 1), asset(planner.SIGNATURE, 1),
+                                    asset(PACKAGE, 100)])
+        self.bind(0, self.manifest)
+        self.bind(1, self.signature)
+        self.bind(2, self.package)
+
+    def bind(self, index, path):
+        content = path.read_bytes()
+        self.release["assets"][index].update(
+            size=len(content), digest="sha256:" + hashlib.sha256(content).hexdigest())
+
+    def plan(self, *, key=None, pin=None, release=None, package=None):
+        return planner.plan(self.release if release is None else release, self.manifest,
+                            "1.9.99", TARGET,
+                            (self.signature, key or self.public, pin or self.pin), package_file=package)
+
+    def test_valid_signature_cli_is_not_install_authorization(self):
+        release = self.root / "saved release.json"
+        release.write_text(json.dumps(self.release), encoding="utf-8")
+        executable = [sys.executable, str(planner.__file__), "--release", str(release),
+                      "--manifest", str(self.manifest), "--current", "1.9.99", "--target", TARGET]
+        flags = ["--signature", str(self.signature), "--public-key", str(self.public),
+                 "--public-key-sha256", self.pin]
+        ok = subprocess.run(executable + flags, check=True, capture_output=True, text=True, timeout=8)
+        self.assertEqual(json.loads(ok.stdout), {
+            "status": "metadata-match-signature-verified", "install_authorized": False})
+        bad = subprocess.run(executable + flags[:2], capture_output=True, text=True, timeout=8)
+        self.assertEqual(bad.returncode, 2)
+        self.assertFalse(bad.stdout)
+
+    def test_package_cli_requires_signature_and_never_authorizes_installation(self):
+        release = self.root / "saved release.json"
+        release.write_text(json.dumps(self.release), encoding="utf-8")
+        command = [sys.executable, str(planner.__file__), "--release", str(release),
+                   "--manifest", str(self.manifest), "--current", "1.9.99", "--target", TARGET,
+                   "--package", str(self.package)]
+        missing = subprocess.run(command, capture_output=True, text=True, timeout=8)
+        self.assertEqual(missing.returncode, 2)
+        self.assertFalse(missing.stdout)
+        flags = ["--signature", str(self.signature), "--public-key", str(self.public),
+                 "--public-key-sha256", self.pin]
+        good = subprocess.run(command + flags, check=True, capture_output=True, text=True, timeout=8)
+        self.assertEqual(json.loads(good.stdout), {
+            "status": "signed-manifest-package-bytes-verified", "install_authorized": False})
+        self.assertEqual(self.package.read_bytes(), self.payload)
+
+    def test_unselected_release_does_not_read_local_package_or_signature(self):
+        missing = self.root / "not selected"
+        signature_inputs = (missing, missing, self.pin)
+        cases = [
+            (self.release, TAG[1:], TARGET, "not-newer"),
+            (self.release, "1.9.99", "x86_64-unknown-linux-musl", "unsupported-target"),
+            ({**self.release, "draft": True}, "1.9.99", TARGET, "not-a-stable-release"),
+        ]
+        for release, current, target, expected in cases:
+            with self.subTest(expected=expected):
+                with mock.patch.object(planner, "read_bounded", side_effect=AssertionError("read manifest")):
+                    with mock.patch.object(planner, "verify_package_bytes", side_effect=AssertionError("read package")):
+                        self.assertEqual(
+                            planner.plan(release, missing, current, target, signature_inputs,
+                                         package_file=missing),
+                            expected,
+                        )
+        self.assertFalse(missing.exists())
+
+    def test_package_size_hash_and_type_are_checked(self):
+        for payload, message in (
+            (b"x" * 100, "package SHA-256"),
+            (self.payload[:-1], "package size"),
+            (self.payload + b"x", "package size"),
+        ):
+            with self.subTest(payload=payload), self.assertRaisesRegex(ValueError, message):
+                self.package.write_bytes(payload)
+                self.plan(package=self.package)
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            self.plan(package=self.root)
+
+    def test_digest_covers_later_chunks(self):
+        data = b"a" * (1024 * 1024 * 2) + b"z"
+        self.package.write_bytes(data)
+        digest = hashlib.sha256(data).hexdigest()
+        planner.verify_package_bytes(self.package, len(data), digest)
+        self.package.write_bytes(data[:-1] + b"y")
+        with self.assertRaisesRegex(ValueError, "package SHA-256"):
+            planner.verify_package_bytes(self.package, len(data), digest)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO requires POSIX")
+    def test_fifo_is_not_opened(self):
+        fifo = self.root / "fifo"
+        os.mkfifo(fifo)
+        with mock.patch.object(os, "open", wraps=os.open) as calls:
+            with self.assertRaisesRegex(ValueError, "regular file"):
+                self.plan(package=fifo)
+        self.assertNotIn(fifo, [call.args[0] for call in calls.call_args_list])
+
+    def test_fails_signature_before_inspecting_package(self):
+        self.manifest.write_bytes(self.manifest.read_bytes() + b"\n")
+        self.bind(0, self.manifest)
+        with self.assertRaisesRegex(ValueError, "signature verification failed"):
+            self.plan(package=self.root / "missing.zip")
+
+    def test_changed_exact_manifest_bytes_fail_even_if_metadata_is_rebound(self):
+        self.manifest.write_bytes(self.manifest.read_bytes() + b"\n")
+        self.bind(0, self.manifest)
+        with self.assertRaisesRegex(ValueError, "signature verification failed"):
+            self.plan()
+
+    def test_changed_signature_fails_after_release_digest_is_rebound(self):
+        data = self.signature.read_bytes()
+        self.signature.write_bytes(bytes([data[0] ^ 1]) + data[1:])
+        with self.assertRaisesRegex(ValueError, "does not match release asset"):
+            self.plan()
+        self.bind(1, self.signature)
+        with self.assertRaisesRegex(ValueError, "signature verification failed"):
+            self.plan()
+
+    def test_wrong_pin_and_wrong_key_fail_independently(self):
+        with self.assertRaisesRegex(ValueError, "fingerprint mismatch"):
+            self.plan(pin="e" * 64)
+        other = self.root / "different.der"
+        private = self.root / "different.pem"
+        openssl("genpkey", "-algorithm", "ED25519", "-out", private)
+        openssl("pkey", "-in", private, "-pubout", "-outform", "DER", "-out", other)
+        private.unlink()
+        with self.assertRaisesRegex(ValueError, "fingerprint mismatch"):
+            self.plan(key=other)
+        with self.assertRaisesRegex(ValueError, "signature verification failed"):
+            self.plan(key=other, pin=hashlib.sha256(other.read_bytes()).hexdigest())
+
+    def test_signature_is_bounded_and_no_backend_is_not_success(self):
+        with mock.patch.object(shutil, "which", return_value=None):
+            with self.assertRaisesRegex(ValueError, "OpenSSL 3.x is required"):
+                self.plan()
+        self.signature.write_bytes(self.signature.read_bytes() + b"\0")
+        self.bind(1, self.signature)
+        with self.assertRaisesRegex(ValueError, "exactly 64"):
+            self.plan()
+
+    def test_signature_does_not_accept_wrong_release_metadata(self):
+        release = copy.deepcopy(self.release)
+        release["assets"][-1]["digest"] = "sha256:" + "1" * 64
+        with self.assertRaisesRegex(ValueError, "package metadata does not match"):
+            self.plan(release=release)
+
+
+if __name__ == "__main__":
+    unittest.main()
