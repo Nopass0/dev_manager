@@ -76,7 +76,10 @@ fs.read("/tmp/test")        -- UTF-8 text, or nil when unreadable
 fs.exists("dist")
 
 -- OS
-dm_os.exec("ls")            -- run command
+-- Run a finite trusted shell command in dm's current directory and environment.
+-- exec returns code, stdout and stderr separately; check code explicitly.
+-- It has no built-in timeout and returns text, not exact binary bytes.
+dm_os.exec("ls")
 dm_os.sleep(5000)           -- wait 5s
 
 -- JSON
