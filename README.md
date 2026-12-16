@@ -160,7 +160,7 @@ services:
       check_deps: true                         # auto-install dependencies
 ```
 
-Full docs: [Lua Scripting Guide](./docs-md/lua-scripting.md)
+Full docs: [Lua Scripting Guide](./docs-md/lua-scripting.md) · [Run a bounded Lua command on Linux](./examples/lua-driven/#standalone-timeout-check-linux)
 
 ---
 

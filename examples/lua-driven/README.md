@@ -24,6 +24,20 @@ dmx test          # or: dm lua scripts/integration_test.lua
 dmx monitor       # or: dm lua scripts/monitor.lua
 ```
 
+## Standalone timeout check (Linux)
+
+From this example directory, run the following without Bun or any service:
+
+\`\`\`sh
+dm lua scripts/bounded_command.lua
+DM_LUA_SLOW=1 dm lua scripts/bounded_command.lua
+\`\`\`
+
+The first invocation prints `ready`; the second intentionally fails after
+about one second. GNU `timeout` bounds the child, not the Lua script.
+The script turns the child status of 124 and captured stderr into a CLI failure.
+This fixture is not a service hook or a Windows command.
+
 ## How It Works
 
 The `dm.yaml` configures Lua hooks:

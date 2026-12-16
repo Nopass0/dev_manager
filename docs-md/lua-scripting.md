@@ -105,6 +105,22 @@ assert(result.stderr == "warning\r\n")
 с ошибкой. Чтобы провалить шаг CI при ненулевом коде, явно вызови
 `error(result.stderr)` или проверь результат через `assert`.
 
+#### Ограничение времени для дочерней команды в Linux
+
+У `dm_os.exec` нет параметра тайм-аута. В CI на Linux можно запустить
+фиксированную команду через GNU `timeout`. В
+[самодостаточном примере](../examples/lua-driven/scripts/bounded_command.lua)
+команда получает одну секунду. В медленном сценарии `timeout` возвращает
+код 124, Lua добавляет захваченный stderr к ошибке, и `dm lua` завершает
+шаг с ненулевым кодом. Это не тайм-аут для всего Lua-скрипта и не пример
+для Windows. Используй известную команду, которая сама не возвращает 124.
+
+```sh
+cd examples/lua-driven
+dm lua scripts/bounded_command.lua
+DM_LUA_SLOW=1 dm lua scripts/bounded_command.lua  # ожидается ошибка
+```
+
 ### `http` — HTTP клиент
 
 ```lua
