@@ -107,6 +107,107 @@ fn project_info_schema_describes_an_empty_workspace_without_grants() {
 }
 
 #[test]
+fn project_info_pages_only_explicit_startup_source_ids() {
+    let temp = Temp::new();
+    let names = ["z.rs", "я.rs", "a two.rs", "m.rs", "b.rs"];
+    for name in names.into_iter().chain(["unselected.rs"]) {
+        fs::write(
+            temp.0.join(name),
+            "fixture body must never leave the server",
+        )
+        .unwrap();
+    }
+    let paths: Vec<PathBuf> = names.into_iter().map(PathBuf::from).collect();
+    let snapshot = ProjectSnapshot::open(&temp.0, &paths).unwrap();
+    let info = |id, args| {
+        request(
+            id,
+            "tools/call",
+            json!({"name":"project.info","arguments":args}),
+        )
+    };
+    let replies = drive(
+        &snapshot,
+        &[
+            begin(),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            info(1, json!({})),
+            info(2, json!({"sourceOffset":0})),
+            info(3, json!({"sourceOffset":4})),
+            info(4, json!({"sourceOffset":5})),
+            info(5, json!({"sourceOffset":6})),
+            info(6, json!({"sourceOffset":null})),
+            info(7, json!({"sourceOffset":-1})),
+            info(8, json!({"sourceOffset":0,"file":"unselected.rs"})),
+        ],
+    );
+    assert!(
+        replies[1]["result"]["structuredContent"]
+            .get("sourcePage")
+            .is_none()
+    );
+    for (index, expected) in [
+        (
+            2,
+            json!({"ids":["a two.rs","b.rs","m.rs","z.rs"],"nextOffset":4}),
+        ),
+        (3, json!({"ids":["я.rs"],"nextOffset":null})),
+        (4, json!({"ids":[],"nextOffset":null})),
+    ] {
+        let result = &replies[index]["result"];
+        assert_eq!(result["structuredContent"]["sourcePage"], expected);
+        assert_eq!(
+            result["structuredContent"]["access"]["sourceExcerpts"],
+            false
+        );
+        assert_eq!(
+            serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap()).unwrap(),
+            result["structuredContent"]
+        );
+    }
+    for response in &replies[5..] {
+        assert_eq!(response["result"]["isError"], true);
+    }
+    let wire = replies.iter().map(Value::to_string).collect::<String>();
+    assert!(!wire.contains("fixture body"));
+}
+
+#[cfg(unix)]
+#[test]
+fn source_page_with_escaped_ids_fits_one_frame() {
+    let temp = Temp::new();
+    let dir = "\"".repeat(246);
+    fs::create_dir(temp.0.join(&dir)).unwrap();
+    let paths: Vec<PathBuf> = (0..4)
+        .map(|i| Path::new(&dir).join(format!("{}{i}.rs", "\"".repeat(246))))
+        .collect();
+    for p in &paths {
+        fs::write(temp.0.join(p), "ignored").unwrap();
+    }
+    let project = ProjectSnapshot::open(&temp.0, &paths).unwrap();
+    let replies = drive(
+        &project,
+        &[
+            begin(),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            request(
+                1,
+                "tools/call",
+                json!({"name":"project.info","arguments":{"sourceOffset":0}}),
+            ),
+        ],
+    );
+    assert_eq!(
+        replies[1]["result"]["structuredContent"]["sourcePage"]["ids"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    assert!(replies[1].to_string().len() < 16 * 1024);
+}
+
+#[test]
 fn code_search_schema_only_describes_bounded_location_metadata() {
     let temp = Temp::new();
     let project = ProjectSnapshot::open(&temp.0, &[]).unwrap();

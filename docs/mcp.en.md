@@ -6,7 +6,7 @@ Repeat `--source` for each trusted source file. Without sources you can
 read only the project summary. See the [configuration example](mcp.md).
 
 The stdio process opens no port and executes no tools or project configuration.
-`project.info` returns only the project name, source count and read-only mode. Its `tools/list` output schema describes the existing fields, including the two startup opt-ins; it exposes no absolute path.
+`project.info` with no arguments returns the project name, source count and read-only access flags; it does not list source IDs. Its `tools/list` schemas specify that an explicit zero-based `sourceOffset` requests `sourcePage` with at most four normalized project-relative IDs. Start at zero and follow `nextOffset` until it is null. An offset at the source count returns an empty page; an offset beyond it is rejected. The page is sorted, contains only startup-selected IDs, never opens a file or returns its contents, and is independent of permission to read excerpts. No absolute path is exposed.
 `code.search` returns relative paths and 1-based line and column positions for
 literal matches without snippets. Search is case-sensitive by default.
 Set `"asciiIgnoreCase": true` to fold ASCII A–Z in the query and source lines.

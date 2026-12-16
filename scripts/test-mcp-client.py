@@ -720,6 +720,36 @@ async def check_source_count_boundary(binary: Path, root: Path, env: dict[str, s
         async with ClientSession(read, write) as session:
             await session.initialize()
             await validate_project_info(session, workspace, 64)
+            schema = next(t.outputSchema for t in (await session.list_tools()).tools
+                          if t.name == "project.info")
+            assert schema is not None
+            offset = 0
+            enumerated: list[str] = []
+            while True:
+                assert offset == len(enumerated) < 64
+                info = await session.call_tool("project.info", {"sourceOffset": offset})
+                assert not info.isError
+                data = info.structuredContent
+                Draft202012Validator(schema).validate(data)
+                assert json.loads(info.content[0].text) == data
+                assert data["access"]["sourceExcerpts"] is False
+                page = data["sourcePage"]
+                assert page["ids"] == names[offset:offset + 4]
+                enumerated.extend(page["ids"])
+                nxt = page["nextOffset"]
+                if nxt is None:
+                    break
+                assert isinstance(nxt, int) and nxt > offset
+                offset = nxt
+            assert enumerated == names[:64] and names[64] not in enumerated
+            end = await session.call_tool("project.info", {"sourceOffset": 64})
+            assert not end.isError and end.structuredContent["sourcePage"] == {
+                "ids": [], "nextOffset": None,
+            }
+            for invalid in ({"sourceOffset": 65}, {"sourceOffset": None}, {"sourceOffset": -1},
+                            {"sourceOffset": "1"}, {"sourcePath": "../ignored.rs"}):
+                assert (await session.call_tool("project.info", invalid)).isError
+            await validate_project_info(session, workspace, 64)
             result = await session.call_tool("code.search", {"query": "snapshot member", "limit": 65})
             expected = {
                 "matches": [{"path": name, "line": 1, "column": 1} for name in names[:64]],
@@ -734,6 +764,7 @@ async def check_source_count_boundary(binary: Path, root: Path, env: dict[str, s
     assert b"at most 64 source files" in over.stderr
     assert all((workspace / name).read_bytes() == fixture for name in names)
     print("DM_MCP_SOURCE_COUNT_BOUNDARY_PASS")
+    print("DM_MCP_SOURCE_PAGINATION_PASS")
 
 
 async def check_query_utf8_budget(binary: Path, root: Path, env: dict[str, str]) -> None:

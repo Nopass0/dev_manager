@@ -8,6 +8,9 @@ use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
 pub(crate) const MAX_FILES: usize = 64;
+// Four 512-byte IDs keep both JSON representations under the stdio frame budget,
+// even when quote characters have to be escaped in the text representation.
+pub(crate) const MAX_SOURCE_IDS_PER_PAGE: usize = 4;
 pub(crate) const MAX_PROJECT_NAME_CHARS: usize = 128;
 const MAX_FILE_BYTES: usize = 128 * 1024;
 const MAX_QUERY_BYTES: usize = 256;
@@ -45,6 +48,13 @@ pub(crate) struct SourceLine<'a> {
 pub(crate) struct SourceRead<'a> {
     path: &'a str,
     lines: Vec<SourceLine<'a>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SourcePage<'a> {
+    ids: Vec<&'a str>,
+    next_offset: Option<usize>,
 }
 
 impl ProjectSnapshot {
@@ -168,6 +178,19 @@ impl ProjectSnapshot {
 
     pub(crate) fn len(&self) -> usize {
         self.files.len()
+    }
+
+    /// Return a page of normalized relative IDs from the immutable snapshot.
+    /// Only a one-past-end offset is accepted as the empty terminal page.
+    pub(crate) fn source_page(&self, offset: usize) -> Option<SourcePage<'_>> {
+        let end = offset
+            .saturating_add(MAX_SOURCE_IDS_PER_PAGE)
+            .min(self.len());
+        let files = self.files.get(offset..end)?;
+        Some(SourcePage {
+            ids: files.iter().map(|(id, _)| id.as_str()).collect(),
+            next_offset: (end < self.len()).then_some(end),
+        })
     }
 
     /// Select a complete line range from an exact startup snapshot ID.

@@ -42,3 +42,11 @@ Each stdio process keeps its own startup snapshot. Restart a server to see sourc
 У каждого процесса stdio свой снимок исходников на момент запуска. Чтобы увидеть правки, перезапустите сервер; уже работающий экземпляр сохранит прежний снимок и параметры.
 
 Run / Проверка: `python scripts/test-mcp-client.py path/to/dm`.
+
+To discover exact file IDs in the startup snapshot, call `project.info` with
+`{"sourceOffset":0}`. This example returns one ID, `src/fixture.rs`, and a null
+`nextOffset`; default `project.info` calls still omit that list.
+
+Чтобы получить точные ID файлов снимка, вызовите `project.info` с
+`{"sourceOffset":0}`. В примере вернётся один ID `src/fixture.rs` и null
+в `nextOffset`; без аргументов список по-прежнему не выдаётся.

@@ -29,6 +29,10 @@ just to complete a search.
 
 ## Find, verify, report
 
+- If an exact source ID is not already known, ask `project.info` for a page
+  using `sourceOffset` set to zero. Follow `sourcePage.nextOffset` until null.
+  The page contains only startup-selected relative IDs; it never lists the
+  underlying directory, reads file contents, or enables excerpt access.
 - Search literally with `code.search`, for example
   `{"query":"needle","sourceId":"src/fixture.rs","limit":2}`. A match is a
   relative path and 1-based line and Unicode scalar column, not the line text.

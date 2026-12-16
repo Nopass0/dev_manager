@@ -2,7 +2,10 @@
 
 use crate::{
     ProjectSnapshot, markers,
-    project::{MAX_FILES, MAX_PROJECT_NAME_CHARS, MAX_READ_BYTES, MAX_READ_LINES, MAX_RESULTS},
+    project::{
+        MAX_FILES, MAX_PROJECT_NAME_CHARS, MAX_READ_BYTES, MAX_READ_LINES, MAX_RESULTS,
+        MAX_SOURCE_IDS_PER_PAGE,
+    },
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -47,6 +50,17 @@ fn present_range<'de, D: serde::Deserializer<'de>>(
 
 fn present_string<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<String>, D::Error> {
     String::deserialize(value).map(Some)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct InfoArgs {
+    #[serde(default, deserialize_with = "present_offset")]
+    source_offset: Option<usize>,
+}
+
+fn present_offset<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<usize>, D::Error> {
+    usize::deserialize(value).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -208,12 +222,20 @@ fn dispatch(
         _ if *phase != Phase::Ready => error(id, -32002, "Initialize the MCP session first"),
         "tools/list" => {
             let mut tools = vec![
-                json!({"name":"project.info", "title":"Project info", "description":"Name, size, and current permissions of the read-only source snapshot.",
-             "inputSchema":{"type":"object","properties":{},"additionalProperties":false},
+                json!({"name":"project.info", "title":"Project info", "description":"Name, size, and permissions of the read-only snapshot. Supply sourceOffset to page through exact startup source IDs without reading contents.",
+             "inputSchema":{"type":"object","properties":{
+                "sourceOffset":{"type":"integer","minimum":0,"maximum":MAX_FILES,
+                    "description":"Zero-based offset; use the returned nextOffset to continue."}
+             },"additionalProperties":false},
              "outputSchema":{"type":"object","properties":{
                 "name":{"type":"string","minLength":1,"maxLength":MAX_PROJECT_NAME_CHARS},
                 "sourceCount":{"type":"integer","minimum":0,"maximum":MAX_FILES},
                 "readOnly":{"type":"boolean","const":true},
+                "sourcePage":{"type":"object","properties":{
+                    "ids":{"type":"array","maxItems":MAX_SOURCE_IDS_PER_PAGE,
+                        "items":{"type":"string","minLength":1,"maxLength":512}},
+                    "nextOffset":{"type":["integer","null"],"minimum":0,"maximum":MAX_FILES}
+                },"required":["ids","nextOffset"],"additionalProperties":false},
                 "access":{"type":"object","properties":{
                     "sourceExcerpts":{"type":"boolean"},
                     "markerMetadata":{"type":"boolean"},
@@ -301,20 +323,7 @@ fn dispatch(
             let empty = json!({});
             let args = params.get("arguments").unwrap_or(&empty);
             let result = match params.get("name").and_then(Value::as_str) {
-                Some("project.info") if args.as_object().is_some_and(|m| m.is_empty()) => {
-                    tool_result(json!({
-                        "name": project.name(),
-                        "sourceCount": project.len(),
-                        "readOnly": true,
-                        "access": {
-                            "sourceExcerpts": allow_source_read,
-                            "markerMetadata": !project.markers().is_empty(),
-                            "write": false,
-                            "execute": false,
-                            "network": false
-                        }
-                    }))
-                }
+                Some("project.info") => project_info(project, args, allow_source_read),
                 Some("code.search") => {
                     let result = serde_json::from_value::<SearchArgs>(args.clone())
                         .ok()
@@ -349,7 +358,6 @@ fn dispatch(
                 Some("project.markers") if !project.markers().is_empty() => {
                     marker_result(project, args)
                 }
-                Some("project.info") => tool_error("project.info takes no arguments."),
                 _ => return Some(error(id, -32602, "Unknown tool")),
             };
             ok(result)
@@ -411,6 +419,31 @@ fn marker_result(project: &ProjectSnapshot, args: &Value) -> Value {
         .filter(|marker| matches(marker, value))
         .collect();
     tool_result(json!({"markers": selected}))
+}
+
+fn project_info(project: &ProjectSnapshot, args: &Value, allow_source_read: bool) -> Value {
+    let Ok(args) = serde_json::from_value::<InfoArgs>(args.clone()) else {
+        return tool_error("project.info accepts only an optional zero-based sourceOffset.");
+    };
+    let mut result = json!({
+        "name": project.name(),
+        "sourceCount": project.len(),
+        "readOnly": true,
+        "access": {
+            "sourceExcerpts": allow_source_read,
+            "markerMetadata": !project.markers().is_empty(),
+            "write": false,
+            "execute": false,
+            "network": false
+        }
+    });
+    if let Some(offset) = args.source_offset {
+        let Some(page) = project.source_page(offset) else {
+            return tool_error("sourceOffset must not exceed the startup source count.");
+        };
+        result["sourcePage"] = json!(page);
+    }
+    tool_result(result)
 }
 
 fn error(id: Value, code: i32, message: &str) -> Value {
