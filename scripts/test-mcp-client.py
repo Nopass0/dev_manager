@@ -904,7 +904,7 @@ async def check_literal_match_boundaries(binary: Path, root: Path, env: dict[str
     project.mkdir()
     name = "границы поиска.rs"
     source = project / name
-    original = "é🔧 .* .*\r\naaaaa\r\nend .*".encode("utf-8")
+    original = "é🔧 .* .*\r\naaaaa\r\nCafé CAFE\u0301 КЕДР кедр\r\nend .*".encode("utf-8")
     source.write_bytes(original)
     params = StdioServerParameters(
         command=str(binary),
@@ -934,11 +934,18 @@ async def check_literal_match_boundaries(binary: Path, root: Path, env: dict[str
                 assert json.loads(answer.content[0].text) == expected
                 validator.validate(answer.structuredContent)
 
-            await expect(".*", [(1, 4), (1, 7), (3, 5)])
+            await expect(".*", [(1, 4), (1, 7), (4, 5)])
             await expect("aa", [(2, 1), (2, 3)])
             await expect("aa", [(2, 1)], {"limit": 1}, truncated=True)
             await expect("aa", [(2, 1), (2, 3)], {"limit": 2})
-            await expect(".*", [(3, 5)], {"lineRange": {"start": 3, "end": 3}, "limit": 1})
+            await expect(".*", [(4, 5)], {"lineRange": {"start": 4, "end": 4}, "limit": 1})
+            # ASCII case folding neither folds non-ASCII case nor normalizes accents.
+            insensitive = {"asciiIgnoreCase": True}
+            await expect("CAFé", [])
+            await expect("CAFé", [(3, 1)], insensitive)
+            await expect("cafe\u0301", [(3, 6)], insensitive)
+            await expect("CAFÉ", [], insensitive)
+            await expect("кедр", [(3, 17)], insensitive)
     assert source.read_bytes() == original
     print("DM_MCP_LITERAL_MATCH_BOUNDARIES_PASS")
 

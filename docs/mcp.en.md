@@ -12,7 +12,7 @@ literal matches without snippets. Search is case-sensitive by default.
 Set `"asciiIgnoreCase": true` to fold ASCII A–Z in the query and source lines.
 Non-ASCII characters, exact source IDs, and reported positions are unchanged. Columns count Unicode scalar
 values: an emoji outside the BMP counts once and a combining mark separately.
-Precomposed and decomposed spellings are distinct literal queries.
+Precomposed and decomposed spellings are distinct literal queries. The official-client fixture checks that ASCII folding does not equate `é` with `É` or with `e` followed by a combining acute accent.
 Punctuation is literal (for example, `.*` searches for a dot and an asterisk). Results within one line never overlap: `aa` in `aaaaa` matches columns 1 and 3. The final line is searchable with or without a trailing newline.
 They are not UTF-8 byte offsets, UTF-16 offsets, or visual columns. The max result count is 100; the
 default is 20. Restart to refresh the snapshot after code changes.
