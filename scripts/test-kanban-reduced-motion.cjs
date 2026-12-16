@@ -45,6 +45,20 @@ async function verify(origin, cwd) {
     assert.deepEqual(writes, []);
     assert.deepEqual(await readFile(board), before);
 
+    // Cancel after the live media change. Reopening starts from the saved column,
+    // not the discarded destination, with the reduced transitions still in force.
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await trigger.evaluate(node => document.activeElement === node), true);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(await readFile(board), before);
+    await page.keyboard.press('Enter');
+    await dialog.waitFor();
+    assert.equal(await column.inputValue(), 'todo');
+    assert.ok((await controls()).every(values => values.every(value => value === 0)));
+    await column.selectOption('doing');
+    assert.deepEqual(writes, []);
+
     await submit.focus();
     await page.keyboard.press('Enter');
     await dialog.waitFor({ state: 'hidden' });
