@@ -74,14 +74,16 @@ def check(dm, metadata_only=False, windows_signed=False):
         def argument(path):
             return str(path.relative_to(fixture)) if relative_mode else str(path)
 
-        def run(assets, saved_manifest, expected_status, *, error=None, extra=(), manifest_path=None, release_path=None):
+        def run(assets, saved_manifest, expected_status, *, error=None, extra=(),
+                manifest_path=None, release_path=None, current="1.9.99",
+                selected_target=target, draft=False, prerelease=False):
             release = {"tag_name": tag, "html_url": f"{origin}/tag/{tag}",
-                       "draft": False, "prerelease": False, "assets": assets}
+                       "draft": draft, "prerelease": prerelease, "assets": assets}
             release_file.write_text(json.dumps(release), encoding="utf-8")
             saved = release_file.read_bytes()
             manifest_before = manifest_file.read_bytes() if manifest_file.exists() else None
             args = [python, "-B", argument(script), "--release", argument(release_path or release_file),
-                    "--current", "1.9.99", "--target", target]
+                    "--current", current, "--target", selected_target]
             if saved_manifest:
                 args += ["--manifest", argument(manifest_path or manifest_file)]
             args += [argument(value) if isinstance(value, Path) else str(value) for value in extra]
@@ -304,6 +306,34 @@ def check(dm, metadata_only=False, windows_signed=False):
         pin = hashlib.sha256(public_bytes).hexdigest()
         authenticated_assets = [manifest, asset(planner.SIGNATURE, signed_bytes), archive_record]
         flags = ("--signature", signature, "--public-key", public, "--public-key-sha256", pin)
+        # The offline preflight must not select a downgrade, reinstall,
+        # select a nonstable release, or fall back to another target.
+        # All authentication flags are syntactically complete, but these
+        # fixture-owned paths do not exist. A skip must precede every read,
+        # including the signed manifest and local package.
+        skipped_manifest = fixture / "не выбранный манифест.json"
+        skipped_signature = fixture / "не выбранная подпись.sig"
+        skipped_public = fixture / "не выбранный ключ.der"
+        skipped_package = fixture / "не выбранный пакет.zip"
+        skipped_paths = (skipped_manifest, skipped_signature, skipped_public, skipped_package)
+        skipped_flags = ("--signature", skipped_signature, "--public-key", skipped_public,
+                         "--public-key-sha256", pin, "--package", skipped_package)
+        for expected, changed in (
+            ("not-newer", {"current": version}),
+            ("not-newer", {"current": "1.10.1"}),
+            ("not-a-stable-release", {"draft": True}),
+            ("not-a-stable-release", {"prerelease": True}),
+            ("unsupported-target", {"selected_target": "x86_64-unknown-linux-gnu"}),
+        ):
+            assert not any(path.exists() for path in skipped_paths)
+            run(authenticated_assets, True, expected, manifest_path=skipped_manifest,
+                extra=skipped_flags, **changed)
+            assert not any(path.exists() for path in skipped_paths)
+            assert manifest_file.read_bytes() == unsigned
+            assert signature.read_bytes() == signed_bytes and public.read_bytes() == public_bytes
+            assert package_file.read_bytes() == package
+        # Existing authenticated positive stages still run on the original
+        # signed bytes immediately after the skipped release checks.
         run(authenticated_assets, True, "metadata-match-signature-verified", extra=flags)
         run(authenticated_assets, True, "signed-manifest-package-bytes-verified",
             extra=(*flags, "--package", package_file))
@@ -392,6 +422,7 @@ def check(dm, metadata_only=False, windows_signed=False):
     print("DM_LUA_OFFLINE_PREFLIGHT_ASSET_STAGES_PASS")
     print("DM_LUA_OFFLINE_MANIFEST_TARGET_AND_BYTES_PASS")
     print("DM_LUA_SIGNED_PACKAGE_PRECHECK_PASS")
+    print("DM_LUA_SIGNED_NON_DOWNGRADE_SKIP_PASS")
     print("DM_LUA_REGULAR_PREFLIGHT_INPUTS_PASS")
     if not windows_signed:
         print("DM_LUA_PREFLIGHT_FIFO_REJECT_PASS")
