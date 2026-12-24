@@ -1,9 +1,10 @@
-"""Drive offline, unsigned preflight stages through the actual Linux dm Lua CLI."""
+"""Drive offline preflight stages through the actual Linux dm Lua CLI."""
 
 import hashlib
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -40,7 +41,7 @@ def check(dm):
                        if k in os.environ}
         environment.update(HOME=str(home), LC_ALL="C.UTF-8", DM_FIXTURE_CWD=str(fixture))
 
-        def run(assets, saved_manifest, expected_status, *, error=None):
+        def run(assets, saved_manifest, expected_status, *, error=None, extra=()):
             release = {"tag_name": tag, "html_url": f"{origin}/tag/{tag}",
                        "draft": False, "prerelease": False, "assets": assets}
             release_file.write_text(json.dumps(release), encoding="utf-8")
@@ -50,6 +51,7 @@ def check(dm):
                     "--current", "1.9.99", "--target", target]
             if saved_manifest:
                 args += ["--manifest", str(manifest_file)]
+            args += [str(value) for value in extra]
             # The command is made exclusively from fixture-owned paths/values.
             command = shlex.join(args)
             equals = "="
@@ -109,12 +111,55 @@ def check(dm):
         assert len(respaced) == len(unsigned) and json.loads(respaced) == json.loads(unsigned)
         manifest_file.write_bytes(respaced)
         run(all_assets, True, None, error="manifest file does not match release asset metadata")
-        assert not list(home.iterdir())
+        # A genuine one-use Ed25519 signature, exposed to Lua only through
+        # the same offline CLI. The payload is data, never executed or extracted.
+        manifest_file.write_bytes(unsigned)
+        private = fixture / "одноразовый.pem"
+        public = fixture / "открытый.der"
+        signature = fixture / "подпись.sig"
+        package_file = fixture / "тестовый пакет.zip"
+        package_file.write_bytes(package)
+        openssl = shutil.which("openssl")
+        assert openssl is not None, "the signed test requires OpenSSL"
+        for command in (
+            ("genpkey", "-algorithm", "Ed25519", "-out", private),
+            ("pkey", "-in", private, "-pubout", "-outform", "DER", "-out", public),
+            ("pkeyutl", "-sign", "-rawin", "-inkey", private, "-in", manifest_file, "-out", signature),
+        ):
+            subprocess.run([openssl, *map(str, command)], check=True, capture_output=True,
+                           timeout=5, cwd=fixture, env=environment)
+        private.unlink()
+        signed_bytes, public_bytes = signature.read_bytes(), public.read_bytes()
+        pin = hashlib.sha256(public_bytes).hexdigest()
+        authenticated_assets = [manifest, asset(planner.SIGNATURE, signed_bytes), archive_record]
+        flags = ("--signature", signature, "--public-key", public, "--public-key-sha256", pin)
+        run(authenticated_assets, True, "metadata-match-signature-verified", extra=flags)
+        run(authenticated_assets, True, "signed-manifest-package-bytes-verified",
+            extra=(*flags, "--package", package_file))
+        assert package_file.read_bytes() == package
+        damaged = package[:-1] + bytes([package[-1] ^ 1])
+        assert len(damaged) == len(package)
+        package_file.write_bytes(damaged)
+        run(authenticated_assets, True, None,
+            error="package SHA-256 does not match signed manifest",
+            extra=(*flags, "--package", package_file))
+        assert package_file.read_bytes() == damaged
+        # A different independently expected key digest must fail before a
+        # nonexistent package is read. No installation action is possible.
+        missing = fixture / "missing.zip"
+        run(authenticated_assets, True, None, error="public-key fingerprint mismatch",
+            extra=(*flags[:-1], ("0" if pin[0] != "0" else "1") + pin[1:],
+                   "--package", missing))
+        assert not missing.exists()
+        assert signature.read_bytes() == signed_bytes and public.read_bytes() == public_bytes
+        assert not private.exists() and not list(home.iterdir())
         assert {x.name for x in fixture.iterdir()} == {
             home.name, release_file.name, manifest_file.name, lua_file.name,
+            public.name, signature.name, package_file.name,
         }
     print("DM_LUA_OFFLINE_PREFLIGHT_ASSET_STAGES_PASS")
     print("DM_LUA_OFFLINE_MANIFEST_TARGET_AND_BYTES_PASS")
+    print("DM_LUA_SIGNED_PACKAGE_PRECHECK_PASS")
 
 
 if __name__ == "__main__":

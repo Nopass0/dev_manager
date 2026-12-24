@@ -68,3 +68,5 @@ authorizes installation. Run it with
 `python -B scripts/test-release-preflight-lua.py target/debug/dm`.
 
 The same check distinguishes a missing target in a saved manifest from byte mismatch: the former returns `missing-manifest-target`; the latter exits 2 even if the JSON content and file size are unchanged.
+
+The Linux `dm lua` test also uses a disposable Ed25519 signature to verify a synthetic package and reject same-size changed bytes. A wrong trusted key fingerprint is rejected before reading a missing package. No package or key is installed; `install_authorized` remains `false`.
