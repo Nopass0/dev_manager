@@ -191,6 +191,6 @@ subsystems, 52 unit tests (`cargo test --workspace`).
 
 The board follows reduced motion immediately without clearing a move already selected in the open dialog. Escape closes the dialog, returns focus and does not save the selected position.
 
-Deleted Kanban card IDs are not reused, so stale browser tabs cannot move newly created cards by an old ID.
+Deleted Kanban card IDs are not reused, so stale browser tabs cannot move newly created cards by an old ID. When the 64-bit ID counter is exhausted, adding another card is refused even after deleting the last card and restarting.
 
 The [add-form regression](docs-md/en/commands.md#dm-board) starts and removes its own disposable board.

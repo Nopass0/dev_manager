@@ -398,4 +398,4 @@ twitter:title: Dev Manager — DevOps from one console
 twitter:description: 55+ commands for microservice orchestration, git automation, code analysis, project templates, and deployment.
 -->
 
-Deleted Kanban card IDs are not reused, so stale browser tabs cannot move newly created cards by an old ID.
+Deleted Kanban card IDs are not reused, so stale browser tabs cannot move newly created cards by an old ID. When the 64-bit ID counter is exhausted, adding another card is refused even after deleting the last card and restarting.

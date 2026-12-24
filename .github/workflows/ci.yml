@@ -64,6 +64,10 @@ jobs:
         env:
           DM_BINARY: ${{ github.workspace }}/target/debug/dm${{ runner.os == 'Windows' && '.exe' || '' }}
         run: node scripts/test-kanban-restart.cjs
+      - name: Test Kanban exhausted ID persistence
+        env:
+          DM_BINARY: ${{ github.workspace }}/target/debug/dm${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: node scripts/test-kanban-id-boundary.cjs
 
   build-release:
     name: Release build (${{ matrix.os }})
