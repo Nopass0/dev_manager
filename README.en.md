@@ -193,4 +193,6 @@ The board follows reduced motion immediately without clearing a move already sel
 
 Deleted Kanban card IDs are not reused, so stale browser tabs cannot move newly created cards by an old ID. When the 64-bit ID counter is exhausted, adding another card is refused even after deleting the last card and restarting.
 
+If the board file is damaged (checksum mismatch or invalid UTF-8), reads and mutations fail without replacing it with an empty board. After restoring a valid backup, retry the action explicitly.
+
 The [add-form regression](docs-md/en/commands.md#dm-board) starts and removes its own disposable board.

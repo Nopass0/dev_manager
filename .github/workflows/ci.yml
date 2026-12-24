@@ -68,6 +68,10 @@ jobs:
         env:
           DM_BINARY: ${{ github.workspace }}/target/debug/dm${{ runner.os == 'Windows' && '.exe' || '' }}
         run: node scripts/test-kanban-id-boundary.cjs
+      - name: Test Kanban damaged storage recovery
+        env:
+          DM_BINARY: ${{ github.workspace }}/target/debug/dm${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: node scripts/test-kanban-storage-recovery.cjs
 
   build-release:
     name: Release build (${{ matrix.os }})
