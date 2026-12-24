@@ -774,7 +774,9 @@ fn shell_exec_command(cmd: &str) -> std::process::Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        command.args(["/S", shell_flag()]).raw_arg(format!("\"{cmd}\""));
+        command
+            .args(["/S", shell_flag()])
+            .raw_arg(format!("\"{cmd}\""));
     }
     #[cfg(not(windows))]
     {
