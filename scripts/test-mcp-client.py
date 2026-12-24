@@ -622,6 +622,7 @@ async def check(binary: Path) -> None:
         await check_concurrent_metadata_reads(binary, Path(temp), env)
         await check_independent_snapshot_generations(binary, Path(temp), env)
         await check_marker_id_boundaries(binary, Path(temp), env)
+        await check_marker_source_id_byte_boundary(binary, Path(temp), env)
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
 
 
@@ -1148,6 +1149,63 @@ async def check_marker_id_boundaries(binary: Path, root: Path, env: dict[str, st
     assert b"ID:SOURCE:START-END" in bad.stderr
     assert source.read_bytes() == initial
     print("DM_MCP_MARKER_ID_BOUNDARY_PASS")
+
+
+async def check_marker_source_id_byte_boundary(binary: Path, root: Path,
+                                               env: dict[str, str]) -> None:
+    """Marker-source budget is 256 UTF-8 bytes, unlike source selection."""
+    workspace = root / "marker source id bytes"
+    (workspace / "src").mkdir(parents=True)
+    # Each filename component is below 255 UTF-8 bytes; the path has
+    # few enough UTF-16 code units for ordinary Windows runner paths.
+    boundary = "src/" + "界" * 83 + ".rs"
+    larger = "src/" + "界" * 83 + "a.rs"
+    assert (len(boundary.encode()), len(larger.encode())) == (256, 257)
+    fixtures = {boundary: b"one needle\r\nlast", larger: b"two needle\nlast"}
+    for path, data in fixtures.items():
+        (workspace / path).write_bytes(data)
+    base = ["mcp", "serve", "--workspace", str(workspace), "--source", boundary,
+            "--source", larger]
+    marker = ["--marker", f"proof:{boundary}:1-2"]
+    params = StdioServerParameters(command=str(binary), args=[*base, *marker], env=env)
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            await validate_project_info(session, workspace, 2, markers=True)
+            tools = (await session.list_tools()).tools
+            assert {t.name for t in tools} == {"project.info", "code.search", "project.markers"}
+            schema = next(t.outputSchema for t in tools if t.name == "project.markers")
+            validator = Draft202012Validator(schema)
+            page = await session.call_tool("project.info", {"sourceOffset": 0})
+            assert not page.isError
+            # Both source IDs are legitimate startup paths.
+            assert set(page.structuredContent["sourcePage"]["ids"]) == {boundary, larger}
+            for path in (boundary, larger):
+                result = await session.call_tool("code.search", {"query": "needle", "sourceId": path})
+                assert not result.isError
+                assert result.structuredContent == {"matches": [
+                    {"path": path, "line": 1, "column": 5}], "truncated": False}
+            expected = {"markers": [{"id": "proof", "path": boundary, "line": 1, "endLine": 2}]}
+            for request in [
+                {"sourceId": boundary},
+                {"sourceRange": {"sourceId": boundary, "start": 2, "end": 2}},
+            ]:
+                result = await session.call_tool("project.markers", request)
+                assert not result.isError and result.structuredContent == expected
+                assert json.loads(result.content[0].text) == expected
+                validator.validate(result.structuredContent)
+            for request in [
+                {"sourceId": larger},
+                {"sourceRange": {"sourceId": larger, "start": 1, "end": 2}},
+            ]:
+                result = await session.call_tool("project.markers", request)
+                assert result.isError and result.structuredContent is None
+    rejected = subprocess.run([str(binary), *base, *marker, "--marker", f"too-long:{larger}:1"],
+                              input=b"", capture_output=True, env={**os.environ, **env}, timeout=10)
+    assert rejected.returncode == 1 and rejected.stdout == b""
+    assert b"ID:SOURCE:START-END" in rejected.stderr
+    assert all((workspace / path).read_bytes() == data for path, data in fixtures.items())
+    print("DM_MCP_MARKER_SOURCE_ID_BYTE_BOUNDARY_PASS")
 
 
 if __name__ == "__main__":
