@@ -332,6 +332,30 @@ def check(dm, metadata_only=False, windows_signed=False):
             assert manifest_file.read_bytes() == unsigned
             assert signature.read_bytes() == signed_bytes and public.read_bytes() == public_bytes
             assert package_file.read_bytes() == package
+        # A duplicated or invalid record must be rejected before the planner
+        # tries to read any of the missing local authentication inputs. Both
+        # copies of each duplicate are intentionally identical.
+        for index, record in enumerate(authenticated_assets):
+            assert not any(path.exists() for path in skipped_paths)
+            run([*authenticated_assets, dict(record)], True, None,
+                error="ambiguous release asset", manifest_path=skipped_manifest,
+                extra=skipped_flags)
+            inconsistent = list(authenticated_assets)
+            inconsistent[index] = dict(record, state="new")
+            run(inconsistent, True, None, error="release asset metadata is inconsistent",
+                manifest_path=skipped_manifest, extra=skipped_flags)
+            assert not any(path.exists() for path in skipped_paths)
+            assert manifest_file.read_bytes() == unsigned
+            assert signature.read_bytes() == signed_bytes and public.read_bytes() == public_bytes
+            assert package_file.read_bytes() == package
+        # The archive description is also bound to the saved manifest before
+        # either the missing signature or the missing package can be consumed.
+        incorrect_archive = dict(archive_record, digest="sha256:" + "0" * 64)
+        run([manifest, authenticated_assets[1], incorrect_archive], True, None,
+            error="manifest package metadata does not match release asset",
+            extra=skipped_flags)
+        assert not any(path.exists() for path in skipped_paths)
+        print("DM_LUA_SIGNED_ASSET_SELECTION_FAIL_CLOSED_PASS")
         # Existing authenticated positive stages still run on the original
         # signed bytes immediately after the skipped release checks.
         run(authenticated_assets, True, "metadata-match-signature-verified", extra=flags)
