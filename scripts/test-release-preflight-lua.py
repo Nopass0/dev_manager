@@ -6,6 +6,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import stat
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -163,6 +164,32 @@ def check(dm):
             extra=(*flags[:2], "--public-key", home, *flags[4:]))
         run(authenticated_assets, True, None, error="package must be a regular file",
             extra=(*flags, "--package", home))
+        # A named pipe is an ordinary non-regular filesystem input. No
+        # writer or reader is started; every actual Lua call must terminate
+        # under its existing eight-second bound instead of waiting for data.
+        pipe = fixture / "именованный канал"
+        os.mkfifo(pipe, 0o600)
+        try:
+            run(authenticated_assets, True, None, error="release metadata must be a regular file",
+                release_path=pipe, extra=flags)
+            run(authenticated_assets, True, None, error="manifest must be a regular file",
+                manifest_path=pipe, extra=flags)
+            run(authenticated_assets, True, None, error="signature must be a regular file",
+                extra=("--signature", pipe, *flags[2:]))
+            run(authenticated_assets, True, None, error="public key must be a regular file",
+                extra=(*flags[:2], "--public-key", pipe, *flags[4:]))
+            run(authenticated_assets, True, None, error="package must be a regular file",
+                extra=(*flags, "--package", pipe))
+            assert stat.S_ISFIFO(pipe.stat().st_mode)
+        finally:
+            pipe.unlink()
+        # A subsequent valid invocation must still work, and must still
+        # carry no install authorization.
+        assert package_file.read_bytes() == damaged
+        package_file.write_bytes(package)
+        run(authenticated_assets, True, "signed-manifest-package-bytes-verified",
+            extra=(*flags, "--package", package_file))
+        assert package_file.read_bytes() == package
         assert signature.read_bytes() == signed_bytes and public.read_bytes() == public_bytes
         assert not private.exists() and not list(home.iterdir())
         assert {x.name for x in fixture.iterdir()} == {
@@ -173,6 +200,7 @@ def check(dm):
     print("DM_LUA_OFFLINE_MANIFEST_TARGET_AND_BYTES_PASS")
     print("DM_LUA_SIGNED_PACKAGE_PRECHECK_PASS")
     print("DM_LUA_REGULAR_PREFLIGHT_INPUTS_PASS")
+    print("DM_LUA_PREFLIGHT_FIFO_REJECT_PASS")
 
 
 if __name__ == "__main__":
