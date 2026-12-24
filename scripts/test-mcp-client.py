@@ -621,6 +621,7 @@ async def check(binary: Path) -> None:
         await check_literal_match_boundaries(binary, Path(temp), env)
         await check_concurrent_metadata_reads(binary, Path(temp), env)
         await check_independent_snapshot_generations(binary, Path(temp), env)
+        await check_marker_id_boundaries(binary, Path(temp), env)
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
 
 
@@ -1099,6 +1100,54 @@ async def check_independent_snapshot_generations(binary: Path, root: Path,
             await find(old, "new label", [])
     assert path.read_bytes() == edited
     print("DM_MCP_INDEPENDENT_STARTUP_SNAPSHOTS_PASS")
+
+
+async def check_marker_id_boundaries(binary: Path, root: Path, env: dict[str, str]) -> None:
+    """A 32-byte marker ID is returned and filtered exactly; 33 bytes fail startup."""
+    workspace = root / "marker id length"
+    workspace.mkdir()
+    source_id = "test.rs"
+    source = workspace / source_id
+    initial = "ёж\r\nmarker\nlast".encode("utf-8")
+    source.write_bytes(initial)
+    long_id = "a" + "b" * 30 + "9"
+    another_id = "a" + "b" * 30 + "8"
+    assert len(long_id.encode()) == 32
+    base = ["mcp", "serve", "--workspace", str(workspace), "--source", source_id]
+    # No excerpts, writes, execution or network are requested for this session.
+    params = StdioServerParameters(command=str(binary),
+        args=[*base, "--marker", f"{long_id}:{source_id}:2-3",
+              "--marker", f"{another_id}:{source_id}:1"], env=env)
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            await validate_project_info(session, workspace, 1, markers=True)
+            listing = await session.list_tools()
+            schema = next(t.outputSchema for t in listing.tools if t.name == "project.markers")
+            validator = Draft202012Validator(schema)
+            assert "code.read" not in {t.name for t in listing.tools}
+            expected = [{"id": another_id, "path": source_id, "line": 1},
+                        {"id": long_id, "path": source_id, "line": 2, "endLine": 3}]
+            for request, rows in [({}, expected),
+                                  ({"id": long_id}, expected[1:]),
+                                  ({"id": another_id}, expected[:1]),
+                                  ({"sourceRange": {"sourceId": source_id, "start": 3, "end": 3,
+                                                    "idPrefix": long_id}}, expected[1:]),
+                                  ({"sourceRange": {"sourceId": source_id, "start": 1, "end": 1,
+                                                    "idPrefix": long_id}}, [])]:
+                result = await session.call_tool("project.markers", request)
+                assert not result.isError
+                assert result.structuredContent == {"markers": rows}
+                assert json.loads(result.content[0].text) == result.structuredContent
+                validator.validate(result.structuredContent)
+            invalid = await session.call_tool("project.markers", {"id": long_id + "0"})
+            assert invalid.isError
+    bad = subprocess.run([str(binary), *base, "--marker", f"{long_id}0:{source_id}:2"],
+        input=b"", capture_output=True, env={**os.environ, **env}, timeout=10)
+    assert bad.returncode == 1 and bad.stdout == b""
+    assert b"ID:SOURCE:START-END" in bad.stderr
+    assert source.read_bytes() == initial
+    print("DM_MCP_MARKER_ID_BOUNDARY_PASS")
 
 
 if __name__ == "__main__":

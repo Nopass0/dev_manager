@@ -77,7 +77,7 @@ is still readable.
 
 Add `--source src/main.rs --marker entry:src/main.rs:3` to expose a
 location without exposing source text. Up to 16 distinct lowercase
-ASCII IDs are supported; an ID starts with a letter and may also use
+ASCII IDs of 1–32 bytes are supported; an ID starts with a letter and may also use
 digits, hyphens and underscores. The exact selected source ID and
 one-based line must exist in the startup snapshot. Only an explicit
 marker enables the read-only `project.markers` listing. It returns
