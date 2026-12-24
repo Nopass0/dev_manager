@@ -1,5 +1,6 @@
-"""Drive offline preflight stages through the actual Linux dm Lua CLI."""
+"""Drive offline preflight stages through native dm Lua; signing/FIFOs on Linux."""
 
+import argparse
 import hashlib
 import json
 import os
@@ -14,7 +15,7 @@ from tempfile import TemporaryDirectory
 import release_update_plan as planner
 
 
-def check(dm):
+def check(dm, metadata_only=False):
     target, archive = next(iter(planner.TARGETS.items()))
     version = "1.10.0"
     tag = "v" + version
@@ -40,7 +41,35 @@ def check(dm):
         script = Path(planner.__file__).resolve()
         environment = {k: os.environ[k] for k in ("PATH", "LD_LIBRARY_PATH")
                        if k in os.environ}
-        environment.update(HOME=str(home), LC_ALL="C.UTF-8", DM_FIXTURE_CWD=str(fixture))
+        environment.update(HOME=str(home), LC_ALL="C.UTF-8", DM_FIXTURE_CWD=str(fixture),
+                           PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        if metadata_only:
+            # Use only fixture-owned relative arguments in the platform shell.
+            # The exact executable is selected by an explicit first PATH entry.
+            local_scripts = fixture / "preflight"
+            local_scripts.mkdir()
+            for name in ("release_update_plan.py", "release_manifest_signature.py",
+                         "release_preflight_io.py"):
+                shutil.copyfile(script.parent / name, local_scripts / name)
+            script = local_scripts / script.name
+        if os.name == "nt":
+            assert metadata_only, "the signed and FIFO smoke is Linux-only"
+            for key in ("SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "SYSTEMDRIVE"):
+                if key in os.environ:
+                    environment[key] = os.environ[key]
+            environment.update(USERPROFILE=str(home), APPDATA=str(home),
+                               LOCALAPPDATA=str(home), TEMP=str(fixture), TMP=str(fixture))
+            environment["PATH"] = str(Path(sys.executable).parent) + os.pathsep + environment.get("PATH", "")
+            # No quoted executable prefix for cmd.exe. The tool path is pinned
+            # by PATH and checked before any child command is made.
+            python = Path(sys.executable).name
+            assert python.lower() == "python.exe"
+            assert Path(shutil.which(python, path=environment["PATH"])).resolve() == Path(sys.executable).resolve()
+        else:
+            python = sys.executable
+
+        def argument(path):
+            return str(path.relative_to(fixture)) if metadata_only else str(path)
 
         def run(assets, saved_manifest, expected_status, *, error=None, extra=(), manifest_path=None, release_path=None):
             release = {"tag_name": tag, "html_url": f"{origin}/tag/{tag}",
@@ -48,13 +77,15 @@ def check(dm):
             release_file.write_text(json.dumps(release), encoding="utf-8")
             saved = release_file.read_bytes()
             manifest_before = manifest_file.read_bytes() if manifest_file.exists() else None
-            args = [sys.executable, "-B", str(script), "--release", str(release_path or release_file),
+            args = [python, "-B", argument(script), "--release", argument(release_path or release_file),
                     "--current", "1.9.99", "--target", target]
             if saved_manifest:
-                args += ["--manifest", str(manifest_path or manifest_file)]
+                args += ["--manifest", argument(manifest_path or manifest_file)]
             args += [str(value) for value in extra]
             # The command is made exclusively from fixture-owned paths/values.
-            command = shlex.join(args)
+            # Metadata-only args are fixed fixture-relative names (no shell
+            # metacharacters); cmd.exe needs Windows quoting, not POSIX quoting.
+            command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
             equals = "="
             while f"]{equals}]" in command:
                 equals += "="
@@ -71,7 +102,7 @@ def check(dm):
                 + outcome, encoding="utf-8",
             )
             result = subprocess.run([str(dm), "lua", str(lua_file)], cwd=fixture,
-                                    env=environment, capture_output=True, text=True,
+                                    env=environment, capture_output=True, text=True, encoding="utf-8",
                                     timeout=8)
             assert result.returncode == 0 and not result.stderr, result
             captured = [line for line in result.stdout.splitlines()
@@ -112,6 +143,25 @@ def check(dm):
         assert len(respaced) == len(unsigned) and json.loads(respaced) == json.loads(unsigned)
         manifest_file.write_bytes(respaced)
         run(all_assets, True, None, error="manifest file does not match release asset metadata")
+        if metadata_only:
+            manifest_file.write_bytes(unsigned)
+            run(all_assets, True, None, error="release metadata must be a regular file",
+                release_path=home)
+            run(all_assets, True, None, error="manifest must be a regular file",
+                manifest_path=home)
+            run(all_assets, True, "metadata-match-signature-unverified")
+            assert manifest_file.read_bytes() == unsigned
+            assert not list(home.iterdir())
+            assert {p.name for p in fixture.iterdir()} == {
+                home.name, release_file.name, manifest_file.name, lua_file.name, local_scripts.name,
+            }
+            assert {p.name for p in local_scripts.iterdir()} == {
+                "release_update_plan.py", "release_manifest_signature.py", "release_preflight_io.py",
+            }
+            for p in local_scripts.iterdir():
+                assert p.read_bytes() == (Path(planner.__file__).parent / p.name).read_bytes()
+            print("DM_LUA_NATIVE_METADATA_PREFLIGHT_PASS")
+            return
         # A genuine one-use Ed25519 signature, exposed to Lua only through
         # the same offline CLI. The payload is data, never executed or extracted.
         manifest_file.write_bytes(unsigned)
@@ -219,6 +269,8 @@ def check(dm):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: test-release-preflight-lua.py path/to/dm")
-    check(Path(sys.argv[1]).resolve(strict=True))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("dm", type=Path)
+    parser.add_argument("--metadata-only", action="store_true")
+    args = parser.parse_args()
+    check(args.dm.resolve(strict=True), args.metadata_only)

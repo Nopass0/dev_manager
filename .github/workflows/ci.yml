@@ -66,6 +66,14 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      - name: Verify native Lua metadata preflight (Linux)
+        if: runner.os == 'Linux'
+        run: python -B scripts/test-release-preflight-lua.py target/debug/dm --metadata-only
+
+      - name: Verify native Lua metadata preflight (Windows)
+        if: runner.os == 'Windows'
+        run: python -B scripts/test-release-preflight-lua.py target/debug/dm.exe --metadata-only
+
       - name: Verify offline release stages through native dm Lua
         if: runner.os == 'Linux'
         run: python -B scripts/test-release-preflight-lua.py target/debug/dm
