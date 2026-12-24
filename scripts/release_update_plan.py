@@ -6,10 +6,10 @@ import hmac
 import json
 import os
 import re
-import stat
 from pathlib import Path
 
 import release_manifest_signature as signatures
+from release_preflight_io import open_regular
 
 REPOSITORY = "Nopass0/dev_manager"
 TARGETS = {"x86_64-pc-windows-msvc": "dm-x86_64-pc-windows-msvc.zip"}
@@ -46,7 +46,8 @@ def reject_constant(_):
 
 
 def read_bounded(path, limit, expected_asset=None):
-    with path.open("rb") as stream:
+    label = "manifest" if expected_asset is not None else "release metadata"
+    with open_regular(path, label) as stream:
         data = stream.read(limit + 1)
     if len(data) > limit:
         raise ValueError("metadata exceeds size limit")
@@ -86,14 +87,8 @@ def checked_asset(assets, name, tag, max_size):
 
 def verify_package_bytes(path, expected_size, expected_digest):
     """Check only the bytes of a caller-supplied regular file after authentication."""
-    if not stat.S_ISREG(path.stat().st_mode):
-        raise ValueError("package must be a regular file")
-    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
-    with os.fdopen(os.open(path, flags), "rb") as stream:
-        observed = os.fstat(stream.fileno())
-        if not stat.S_ISREG(observed.st_mode):
-            raise ValueError("package must be a regular file")
-        if observed.st_size != expected_size:
+    with open_regular(path, "package") as stream:
+        if os.fstat(stream.fileno()).st_size != expected_size:
             raise ValueError("package size does not match signed manifest")
         digest = hashlib.sha256()
         remaining = expected_size
@@ -161,12 +156,12 @@ def plan(release, manifest_file, current, target, signature_inputs=None, *, pack
     if signature_inputs is None:
         return "metadata-match-signature-unverified"
     signature_path, key_path, fingerprint = signature_inputs
-    signature = signatures.read_exact(signature_path, signatures.SIGNATURE_BYTES)
+    signature = signatures.read_exact(signature_path, signatures.SIGNATURE_BYTES, "signature")
     signed_asset_digest = "sha256:" + hashlib.sha256(signature).hexdigest()
     if (signature_asset["size"] != len(signature)
             or signature_asset.get("digest") != signed_asset_digest):
         raise ValueError("signature file does not match release asset metadata")
-    key = signatures.read_exact(key_path, signatures.KEY_BYTES)
+    key = signatures.read_exact(key_path, signatures.KEY_BYTES, "public key")
     signatures.verify(raw, signature, key, fingerprint)
     if package_file is not None:
         verify_package_bytes(package_file, entry["size"], digest)

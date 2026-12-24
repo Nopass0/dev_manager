@@ -121,6 +121,32 @@ class SignedManifest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "regular file"):
             self.plan(package=self.root)
 
+    def test_all_saved_inputs_require_regular_files_before_byte_reads(self):
+        inputs = [
+            (lambda: planner.read_json(self.root, planner.METADATA_LIMIT), "release metadata"),
+            (lambda: planner.read_bounded(self.root, planner.MANIFEST_LIMIT, self.release["assets"][0]), "manifest"),
+            (lambda: planner.plan(self.release, self.manifest, "1.9.99", TARGET,
+                                    (self.root, self.public, self.pin)), "signature"),
+            (lambda: self.plan(key=self.root), "public key"),
+            (lambda: self.plan(package=self.root), "package"),
+        ]
+        for operation, label in inputs:
+            with self.subTest(label=label), mock.patch.object(os, "open", wraps=os.open) as calls:
+                with self.assertRaisesRegex(ValueError, label + " must be a regular file"):
+                    operation()
+                self.assertNotIn(self.root, [call.args[0] for call in calls.call_args_list])
+
+    def test_open_descriptor_type_is_rechecked_and_closed_on_rejection(self):
+        # Simulate a changed descriptor type without racing or opening any
+        # special file. The actual owned regular fd must still be closed.
+        observed = self.root.stat()
+        with mock.patch.object(os, "fstat", return_value=observed), \
+                mock.patch.object(os, "close", wraps=os.close) as closed:
+            with self.assertRaisesRegex(ValueError, "manifest must be a regular file"):
+                planner.read_bounded(self.manifest, planner.MANIFEST_LIMIT,
+                                     self.release["assets"][0])
+            closed.assert_called_once()
+
     def test_digest_covers_later_chunks(self):
         data = b"a" * (1024 * 1024 * 2) + b"z"
         self.package.write_bytes(data)

@@ -7,14 +7,16 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from release_preflight_io import open_regular
+
 # RFC 8410 Ed25519 SubjectPublicKeyInfo: 12 DER prefix bytes, then a 32-byte key.
 ED25519_SPKI_PREFIX = bytes.fromhex("302a300506032b6570032100")
 KEY_BYTES = len(ED25519_SPKI_PREFIX) + 32
 SIGNATURE_BYTES = 64
 
 
-def read_exact(path, size):
-    with path.open("rb") as stream:
+def read_exact(path, size, label):
+    with open_regular(path, label) as stream:
         raw = stream.read(size + 1)
     if len(raw) != size:
         raise ValueError(f"expected exactly {size} binary bytes")

@@ -70,3 +70,5 @@ authorizes installation. Run it with
 The same check distinguishes a missing target in a saved manifest from byte mismatch: the former returns `missing-manifest-target`; the latter exits 2 even if the JSON content and file size are unchanged.
 
 The Linux `dm lua` test also uses a disposable Ed25519 signature to verify a synthetic package and reject same-size changed bytes. A wrong trusted key fingerprint is rejected before reading a missing package. No package or key is installed; `install_authorized` remains `false`.
+
+All saved inputs (release metadata, manifest, signature, public key, and package) must be regular files. The verifier checks the file type before opening and rechecks the opened descriptor. The Linux Lua smoke rejects directory inputs without authorizing installation.

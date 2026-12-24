@@ -41,16 +41,16 @@ def check(dm):
                        if k in os.environ}
         environment.update(HOME=str(home), LC_ALL="C.UTF-8", DM_FIXTURE_CWD=str(fixture))
 
-        def run(assets, saved_manifest, expected_status, *, error=None, extra=()):
+        def run(assets, saved_manifest, expected_status, *, error=None, extra=(), manifest_path=None, release_path=None):
             release = {"tag_name": tag, "html_url": f"{origin}/tag/{tag}",
                        "draft": False, "prerelease": False, "assets": assets}
             release_file.write_text(json.dumps(release), encoding="utf-8")
             saved = release_file.read_bytes()
             manifest_before = manifest_file.read_bytes() if manifest_file.exists() else None
-            args = [sys.executable, "-B", str(script), "--release", str(release_file),
+            args = [sys.executable, "-B", str(script), "--release", str(release_path or release_file),
                     "--current", "1.9.99", "--target", target]
             if saved_manifest:
-                args += ["--manifest", str(manifest_file)]
+                args += ["--manifest", str(manifest_path or manifest_file)]
             args += [str(value) for value in extra]
             # The command is made exclusively from fixture-owned paths/values.
             command = shlex.join(args)
@@ -151,6 +151,18 @@ def check(dm):
             extra=(*flags[:-1], ("0" if pin[0] != "0" else "1") + pin[1:],
                    "--package", missing))
         assert not missing.exists()
+        # A directory is never accepted as saved metadata, signature, key or
+        # archive. Run the same real Lua entry point against fixture-owned paths.
+        run(authenticated_assets, True, None, error="release metadata must be a regular file",
+            release_path=home, extra=flags)
+        run(authenticated_assets, True, None, error="manifest must be a regular file",
+            manifest_path=home, extra=flags)
+        run(authenticated_assets, True, None, error="signature must be a regular file",
+            extra=("--signature", home, *flags[2:]))
+        run(authenticated_assets, True, None, error="public key must be a regular file",
+            extra=(*flags[:2], "--public-key", home, *flags[4:]))
+        run(authenticated_assets, True, None, error="package must be a regular file",
+            extra=(*flags, "--package", home))
         assert signature.read_bytes() == signed_bytes and public.read_bytes() == public_bytes
         assert not private.exists() and not list(home.iterdir())
         assert {x.name for x in fixture.iterdir()} == {
@@ -160,6 +172,7 @@ def check(dm):
     print("DM_LUA_OFFLINE_PREFLIGHT_ASSET_STAGES_PASS")
     print("DM_LUA_OFFLINE_MANIFEST_TARGET_AND_BYTES_PASS")
     print("DM_LUA_SIGNED_PACKAGE_PRECHECK_PASS")
+    print("DM_LUA_REGULAR_PREFLIGHT_INPUTS_PASS")
 
 
 if __name__ == "__main__":
