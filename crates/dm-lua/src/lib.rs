@@ -423,10 +423,7 @@ fn register_os(lua: &Lua) -> LuaResult<()> {
 
     // os.exec(cmd) — выполнить команду, вернуть { code, stdout, stderr }
     let exec = lua.create_function(|lua, cmd: String| {
-        let out = std::process::Command::new(shell_program())
-            .arg(shell_flag())
-            .arg(&cmd)
-            .output();
+        let out = shell_exec_command(&cmd).output();
         match out {
             Ok(o) => {
                 let t = lua.create_table()?;
@@ -766,6 +763,24 @@ fn shell_program() -> &'static str {
 
 fn shell_flag() -> &'static str {
     if cfg!(windows) { "/C" } else { "-c" }
+}
+
+/* dm_os.exec deliberately accepts a shell command string, not an argv list.
+ * cmd.exe is not a CRT argv parser: /S /C removes our single enclosing
+ * quote pair while retaining the caller's command, including inner quotes.
+ * Rust's normal .arg() would CRT-escape those inner quotes. */
+fn shell_exec_command(cmd: &str) -> std::process::Command {
+    let mut command = std::process::Command::new(shell_program());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.args(["/S", shell_flag()]).raw_arg(format!("\"{cmd}\""));
+    }
+    #[cfg(not(windows))]
+    {
+        command.arg(shell_flag()).arg(cmd);
+    }
+    command
 }
 
 #[allow(clippy::all)]

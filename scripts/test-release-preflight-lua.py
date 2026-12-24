@@ -143,6 +143,55 @@ def check(dm, metadata_only=False):
         assert len(respaced) == len(unsigned) and json.loads(respaced) == json.loads(unsigned)
         manifest_file.write_bytes(respaced)
         run(all_assets, True, None, error="manifest file does not match release asset metadata")
+        # Direct native Lua shell contract: a quoted executable, Unicode
+        # path + argument with spaces, exact separated streams and exit code.
+        def check_shell_command(command, stdout, stderr):
+            equals = "="
+            while f"]{equals}]" in command:
+                equals += "="
+            lua_file.write_text(
+                f'local out = dm_os.exec([{equals}[{command}]{equals}])\n'
+                'assert(out.code == 7, out.code)\n'
+                f'assert(out.stdout == {json.dumps(stdout)}, out.stdout)\n'
+                f'assert(out.stderr == {json.dumps(stderr)}, out.stderr)\n'
+                'print("DM_LUA_EXEC_QUOTING_RESULT")\n', encoding="utf-8")
+            result = subprocess.run([str(dm), "lua", str(lua_file)], cwd=fixture,
+                                    env=environment, capture_output=True, text=True,
+                                    encoding="utf-8", timeout=8)
+            assert result.returncode == 0 and not result.stderr, result
+            assert result.stdout.splitlines().count("DM_LUA_EXEC_QUOTING_RESULT") == 1, result
+
+        arg_script = fixture / "тест аргументов.py"
+        arg_script.write_text(
+            'import sys\n'
+            'assert sys.argv[1:] == ["значение с пробелами", "plain"]\n'
+            'sys.stdout.buffer.write(b"dm-exec-stdout")\n'
+            'sys.stderr.buffer.write(b"dm-exec-stderr")\n'
+            'raise SystemExit(7)\n', encoding="utf-8")
+        arg_before = arg_script.read_bytes()
+        try:
+            args = ["-B", argument(arg_script), "значение с пробелами", "plain"]
+            if os.name == "nt":
+                # Intentionally exercise the quoted leading executable too.
+                assert '"' not in sys.executable
+                command = '"' + sys.executable + '" ' + subprocess.list2cmdline(args)
+            else:
+                command = shlex.join([sys.executable, *args])
+            check_shell_command(command, "dm-exec-stdout", "dm-exec-stderr")
+            assert arg_script.read_bytes() == arg_before
+        finally:
+            arg_script.unlink()
+
+        # Keep intentional shell syntax, redirection and exit status; the
+        # runtime must not treat the command string as an argv list.
+        if os.name == "nt":
+            check_shell_command("echo dm-shell-stdout&echo dm-shell-stderr>&2&exit /b 7",
+                                "dm-shell-stdout\r\n", "dm-shell-stderr\r\n")
+        else:
+            check_shell_command("printf dm-shell-stdout; printf dm-shell-stderr >&2; exit 7",
+                                "dm-shell-stdout", "dm-shell-stderr")
+        print("DM_LUA_EXEC_QUOTING_AND_SHELL_SEMANTICS_PASS")
+
         if metadata_only:
             manifest_file.write_bytes(unsigned)
             run(all_assets, True, None, error="release metadata must be a regular file",
