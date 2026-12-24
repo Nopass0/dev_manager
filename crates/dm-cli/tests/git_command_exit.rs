@@ -328,3 +328,40 @@ fn stash_reports_locked_index_and_keeps_the_other_stash() {
     assert!(f.git(&second, &["status", "--porcelain"]).is_empty());
     assert_eq!(mixed.status.code(), Some(1), "{mixed:?}");
 }
+
+#[test]
+fn branch_reports_missing_configured_repo_without_touching_its_parent() {
+    let f = Fixture::new();
+    let first = f.0.join("first");
+    let second = f.0.join("second");
+    let missing = first.join("missing repo");
+    let config = b"version: 1\nproject_name: git-exit\nservices:\n  first: { path: ./first, repo: './first/missing repo', language: other }\n  second: { path: ./second, repo: ./second, language: other }\n";
+    fs::write(f.0.join("dm.yaml"), config).unwrap();
+    fs::write(first.join("neighbor.txt"), b"untouched\0\r\n").unwrap();
+    let before = f.heads();
+
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_dm"));
+    f.env(&mut cmd);
+    let mixed = cmd
+        .current_dir(&f.0)
+        .env("NO_COLOR", "1")
+        .args(["git", "branch", "chosen"])
+        .output()
+        .expect("run actual dm");
+    let stdout = String::from_utf8_lossy(&mixed.stdout);
+    assert!(
+        stdout.contains("1/2") && stdout.contains('✓') && stdout.contains('✗'),
+        "{mixed:?}"
+    );
+    assert_eq!(f.heads(), before);
+    assert_eq!(f.git(&first, &["branch", "--show-current"]), b"fixture\n");
+    assert_eq!(f.git(&second, &["branch", "--show-current"]), b"chosen\n");
+    assert_eq!(
+        fs::read(first.join("neighbor.txt")).unwrap(),
+        b"untouched\0\r\n"
+    );
+    assert_eq!(fs::read(f.0.join("dm.yaml")).unwrap(), config);
+    assert!(!missing.exists());
+    assert!(f.git(&second, &["status", "--porcelain"]).is_empty());
+    assert_eq!(mixed.status.code(), Some(1), "{mixed:?}");
+}
