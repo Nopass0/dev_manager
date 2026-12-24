@@ -50,20 +50,30 @@ ARCHIVE="$STAGE/dm.tar.gz"
 # Берём ссылку на архив из latest release (формат имени файла: dm-<os>-<arch>.tar.gz).
 URL="https://github.com/{repo}/releases/latest/download/dm-$arch-$os.tar.gz"
 if command -v curl >/dev/null 2>&1; then
-  curl -fsSL "$URL" -o "$ARCHIVE"
+  curl -fsSL "$URL" -o "$ARCHIVE" || {{ rc=$?; echo "Не удалось скачать архив релиза. Предыдущая установка и профили оболочки не изменены." >&2; exit "$rc"; }}
 elif command -v wget >/dev/null 2>&1; then
-  wget -qO "$ARCHIVE" "$URL"
+  wget -qO "$ARCHIVE" "$URL" || {{ rc=$?; echo "Не удалось скачать архив релиза. Предыдущая установка и профили оболочки не изменены." >&2; exit "$rc"; }}
 else
   echo "Нужен curl или wget." >&2; exit 1
 fi
 
 # Extract only dm; keep the previous executable untouched until preflight succeeds.
-tar -xOzf "$ARCHIVE" dm > "$STAGE/dm"
+tar -xOzf "$ARCHIVE" dm > "$STAGE/dm" || {{ rc=$?; echo "Архив dm не распакован. Предыдущая установка и файлы профиля не изменены." >&2; exit "$rc"; }}
+# A zero-byte executable may be treated as a successful shell script.
+if [ ! -s "$STAGE/dm" ]; then
+  echo "Загруженный файл dm пуст. Предыдущая установка не изменена." >&2
+  exit 1
+fi
 chmod +x "$STAGE/dm"
-if ! "$STAGE/dm" --version; then
+if ! version=$("$STAGE/dm" --version); then
   echo "Загруженный dm не запускается. Предыдущая установка не изменена." >&2
   exit 1
 fi
+# A successful exit without the CLI's version line is not a preflight pass.
+case "$version" in
+  "dm "[0-9]*) printf '%s\n' "$version" ;;
+  *) echo "Загруженный dm не вернул версию. Предыдущая установка не изменена." >&2; exit 1 ;;
+esac
 if [ -d "$BIN_DIR/dm" ]; then
   echo "Нельзя заменить каталог $BIN_DIR/dm." >&2
   exit 1
@@ -142,7 +152,9 @@ mod tests {
         assert!(s.contains("org/repo"));
         assert!(s.contains(".local/bin"));
         assert!(s.contains("tar -xOzf"));
-        assert!(s.contains("if ! \"$STAGE/dm\" --version; then"));
+        assert!(s.contains("if ! version=$(\"$STAGE/dm\" --version); then"));
+        assert!(s.contains("[ ! -s \"$STAGE/dm\" ]"));
+        assert!(s.contains("\"dm \"[0-9]*)"));
     }
 
     #[test]

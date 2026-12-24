@@ -20,6 +20,14 @@ The script detects the architecture (`x86_64`/`aarch64`), downloads
 `dm-<arch>-<os>.tar.gz`, extracts `dm` to `~/.local/bin` and, if needed, appends
 `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc` / `~/.zshrc` / `~/.profile`.
 
+The Unix installer stages the archive next to the target and checks that
+the extracted file is nonempty and that it reports a `dm <version>` line
+with a successful exit before replacing the previous executable. Missing
+archives, extraction errors, empty files and failed version checks leave
+the existing executable and shell profiles unchanged. This is a usability
+preflight, not signature verification. The release must contain an asset
+for the requested platform.
+
 After installing, **restart your terminal** and verify:
 ```sh
 dm version
