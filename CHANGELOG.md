@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- Unix-установщик не заменяет рабочий dm пустым файлом или файлом без ожидаемого ответа о версии. / The Unix installer rejects empty files or files without the expected version response before replacement.
+
 - В логах дочерних процессов отдельно декодируются строки stdout и stderr: некорректные байты UTF-8 помечаются `�`, следующие строки продолжают поступать. / Child logs replace malformed UTF-8 with `�` and continue reading both streams.
 
 - Предпросмотр `dm lua -e` и `--dry-run` сохраняет целые символы UTF-8 на границе строки.
