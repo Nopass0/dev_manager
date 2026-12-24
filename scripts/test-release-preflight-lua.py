@@ -145,6 +145,20 @@ def check(dm):
             error="package SHA-256 does not match signed manifest",
             extra=(*flags, "--package", package_file))
         assert package_file.read_bytes() == damaged
+        # Size mismatch is distinct from a same-length digest mismatch.
+        # Neither an interrupted (short) save nor a trailing newline may
+        # satisfy the signed package length. The authenticated manifest and
+        # bytes of each ordinary local fixture must remain unchanged.
+        for resized in (package[:-1], package + b"\n"):
+            package_file.write_bytes(resized)
+            run(authenticated_assets, True, None,
+                error="package size does not match signed manifest",
+                extra=(*flags, "--package", package_file))
+            assert package_file.read_bytes() == resized
+            assert signature.read_bytes() == signed_bytes and public.read_bytes() == public_bytes
+        # The existing later negative scenarios expect the same-length
+        # damaged fixture, and already verify recovery with the original.
+        package_file.write_bytes(damaged)
         # A different independently expected key digest must fail before a
         # nonexistent package is read. No installation action is possible.
         missing = fixture / "missing.zip"
@@ -201,6 +215,7 @@ def check(dm):
     print("DM_LUA_SIGNED_PACKAGE_PRECHECK_PASS")
     print("DM_LUA_REGULAR_PREFLIGHT_INPUTS_PASS")
     print("DM_LUA_PREFLIGHT_FIFO_REJECT_PASS")
+    print("DM_LUA_SIGNED_PACKAGE_LENGTH_REJECT_PASS")
 
 
 if __name__ == "__main__":
