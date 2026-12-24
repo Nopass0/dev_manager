@@ -86,3 +86,5 @@ Stderr is not included. EOF means the stdout pipe is closed; the child can
 still be running. Use `p.wait()` to wait for it and get its exit status.
 There is no built-in read deadline. For a text line, use `p.read_line()`.
 Each child has its own stdout and exit status. The CLI smoke test covers an empty pipe and a binary pipe open at the same time.
+
+The CLI smoke also checks a child that reads stdin until EOF, exits with code 44, and leaves six exact stdout bytes readable after `p.wait()`. This is safe for the tiny fixture only: drain stdout while a child can emit substantial output, because waiting first may block on a full pipe.
