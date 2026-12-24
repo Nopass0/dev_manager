@@ -338,6 +338,33 @@ def check(dm, metadata_only=False, windows_signed=False):
         run(authenticated_assets, True, "signed-manifest-package-bytes-verified",
             extra=(*flags, "--package", package_file))
         assert package_file.read_bytes() == package
+        # A release asset digest checks storage integrity, not authenticity.
+        # Bind the altered manifest/signature to otherwise matching synthetic
+        # metadata and ensure the pinned key still rejects them before any
+        # package read. The JSON is semantically equal and the length is exact.
+        absent_package = fixture / "не читаемый пакет.zip"
+        assert len(respaced) == len(unsigned) and json.loads(respaced) == json.loads(unsigned)
+        changed_signature = bytes([signed_bytes[0] ^ 1]) + signed_bytes[1:]
+        for path, original, changed, assets in (
+            (manifest_file, unsigned, respaced,
+             [asset(planner.MANIFEST, respaced), authenticated_assets[1], archive_record]),
+            (signature, signed_bytes, changed_signature,
+             [manifest, asset(planner.SIGNATURE, changed_signature), archive_record]),
+        ):
+            assert len(changed) == len(original) and changed != original
+            assert not absent_package.exists()
+            try:
+                path.write_bytes(changed)
+                run(assets, True, None, error="Ed25519 signature verification failed",
+                    extra=(*flags, "--package", absent_package))
+                assert path.read_bytes() == changed and not absent_package.exists()
+                assert public.read_bytes() == public_bytes and package_file.read_bytes() == package
+            finally:
+                path.write_bytes(original)
+            assert manifest_file.read_bytes() == unsigned and signature.read_bytes() == signed_bytes
+            run(authenticated_assets, True, "signed-manifest-package-bytes-verified",
+                extra=(*flags, "--package", package_file))
+        print("DM_LUA_SIGNED_EXACT_BYTES_AUTHENTICITY_PASS")
         damaged = package[:-1] + bytes([package[-1] ^ 1])
         assert len(damaged) == len(package)
         package_file.write_bytes(damaged)
