@@ -74,6 +74,10 @@ jobs:
         if: runner.os == 'Windows'
         run: python -B scripts/test-release-preflight-lua.py target/debug/dm.exe --metadata-only
 
+      - name: Verify native Lua signed package preflight (Windows)
+        if: runner.os == 'Windows'
+        run: python -B scripts/test-release-preflight-lua.py target/debug/dm.exe --windows-signed
+
       - name: Verify offline release stages through native dm Lua
         if: runner.os == 'Linux'
         run: python -B scripts/test-release-preflight-lua.py target/debug/dm

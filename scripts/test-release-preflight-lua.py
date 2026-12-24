@@ -1,4 +1,4 @@
-"""Drive offline preflight stages through native dm Lua; signing/FIFOs on Linux."""
+"""Drive offline preflight stages through native dm Lua; FIFOs on Linux only."""
 
 import argparse
 import hashlib
@@ -15,7 +15,10 @@ from tempfile import TemporaryDirectory
 import release_update_plan as planner
 
 
-def check(dm, metadata_only=False):
+def check(dm, metadata_only=False, windows_signed=False):
+    assert not (metadata_only and windows_signed)
+    assert not windows_signed or os.name == "nt", "Windows signed fixture requires Windows"
+    relative_mode = metadata_only or windows_signed
     target, archive = next(iter(planner.TARGETS.items()))
     version = "1.10.0"
     tag = "v" + version
@@ -43,7 +46,7 @@ def check(dm, metadata_only=False):
                        if k in os.environ}
         environment.update(HOME=str(home), LC_ALL="C.UTF-8", DM_FIXTURE_CWD=str(fixture),
                            PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
-        if metadata_only:
+        if relative_mode:
             # Use only fixture-owned relative arguments in the platform shell.
             # The exact executable is selected by an explicit first PATH entry.
             local_scripts = fixture / "preflight"
@@ -53,7 +56,7 @@ def check(dm, metadata_only=False):
                 shutil.copyfile(script.parent / name, local_scripts / name)
             script = local_scripts / script.name
         if os.name == "nt":
-            assert metadata_only, "the signed and FIFO smoke is Linux-only"
+            assert relative_mode, "select the explicit Windows metadata or signed fixture"
             for key in ("SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "SYSTEMDRIVE"):
                 if key in os.environ:
                     environment[key] = os.environ[key]
@@ -69,7 +72,7 @@ def check(dm, metadata_only=False):
             python = sys.executable
 
         def argument(path):
-            return str(path.relative_to(fixture)) if metadata_only else str(path)
+            return str(path.relative_to(fixture)) if relative_mode else str(path)
 
         def run(assets, saved_manifest, expected_status, *, error=None, extra=(), manifest_path=None, release_path=None):
             release = {"tag_name": tag, "html_url": f"{origin}/tag/{tag}",
@@ -81,7 +84,7 @@ def check(dm, metadata_only=False):
                     "--current", "1.9.99", "--target", target]
             if saved_manifest:
                 args += ["--manifest", argument(manifest_path or manifest_file)]
-            args += [str(value) for value in extra]
+            args += [argument(value) if isinstance(value, Path) else str(value) for value in extra]
             # The command is made exclusively from fixture-owned paths/values.
             # Metadata-only args are fixed fixture-relative names (no shell
             # metacharacters); cmd.exe needs Windows quoting, not POSIX quoting.
@@ -192,7 +195,7 @@ def check(dm, metadata_only=False):
                                 "dm-shell-stdout", "dm-shell-stderr")
         print("DM_LUA_EXEC_QUOTING_AND_SHELL_SEMANTICS_PASS")
 
-        if metadata_only:
+        if relative_mode:
             manifest_file.write_bytes(unsigned)
             run(all_assets, True, None, error="release metadata must be a regular file",
                 release_path=home)
@@ -210,7 +213,8 @@ def check(dm, metadata_only=False):
             for p in local_scripts.iterdir():
                 assert p.read_bytes() == (Path(planner.__file__).parent / p.name).read_bytes()
             print("DM_LUA_NATIVE_METADATA_PREFLIGHT_PASS")
-            return
+            if metadata_only:
+                return
         # A genuine one-use Ed25519 signature, exposed to Lua only through
         # the same offline CLI. The payload is data, never executed or extracted.
         manifest_file.write_bytes(unsigned)
@@ -219,16 +223,60 @@ def check(dm, metadata_only=False):
         signature = fixture / "подпись.sig"
         package_file = fixture / "тестовый пакет.zip"
         package_file.write_bytes(package)
-        openssl = shutil.which("openssl")
-        assert openssl is not None, "the signed test requires OpenSSL"
-        for command in (
-            ("genpkey", "-algorithm", "Ed25519", "-out", private),
-            ("pkey", "-in", private, "-pubout", "-outform", "DER", "-out", public),
-            ("pkeyutl", "-sign", "-rawin", "-inkey", private, "-in", manifest_file, "-out", signature),
-        ):
-            subprocess.run([openssl, *map(str, command)], check=True, capture_output=True,
-                           timeout=5, cwd=fixture, env=environment)
-        private.unlink()
+        if windows_signed:
+            # GitHub's Windows image installs its checksum-verified OpenSSL
+            # package in ProgramFiles/OpenSSL; use that exact existing native
+            # binary, not a downloaded tool, shim or alternative PATH hit.
+            assert os.environ.get("GITHUB_ACTIONS") == "true"
+            assert os.environ.get("RUNNER_OS") == "Windows"
+            assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            program_files = os.environ.get("ProgramFiles")
+            assert program_files, "the hosted Windows ProgramFiles directory is unavailable"
+            expected = Path(program_files) / "OpenSSL" / "bin" / "openssl.exe"
+            assert expected.is_file(), "the hosted Windows image OpenSSL 3 executable is missing"
+            openssl = expected.resolve(strict=True)
+            assert openssl == expected and not (
+                expected.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            ), "expected the installed OpenSSL executable, not a redirected path"
+            environment["PATH"] = str(openssl.parent) + os.pathsep + environment["PATH"]
+            located = shutil.which("openssl", path=environment["PATH"])
+            assert located is not None and Path(located).resolve() == openssl
+            located_python = shutil.which(python, path=environment["PATH"])
+            assert located_python is not None and Path(located_python).resolve() == Path(sys.executable).resolve()
+            reported = subprocess.run([str(openssl), "version"], check=True,
+                                      capture_output=True, timeout=5, cwd=fixture, env=environment)
+            assert reported.stdout.startswith(b"OpenSSL 3."), "the signed smoke requires OpenSSL 3"
+            print("DM_LUA_WINDOWS_IMAGE_OPENSSL3_SHA256 " + hashlib.sha256(openssl.read_bytes()).hexdigest())
+            # Use ASCII relative filenames for only the external key-generation
+            # commands; some Windows OpenSSL builds have filename encoding
+            # limitations. The manifest, public key, signature and package
+            # passed through the real Lua planner are still Cyrillic names in
+            # the same Unicode/space fixture, including its verification TEMP.
+            with TemporaryDirectory(prefix="signing-", dir=fixture) as staging:
+                signing = Path(staging)
+                (signing / "manifest.json").write_bytes(manifest_file.read_bytes())
+                for command in (
+                    ("genpkey", "-algorithm", "Ed25519", "-out", "private.pem"),
+                    ("pkey", "-in", "private.pem", "-pubout", "-outform", "DER", "-out", "public.der"),
+                    ("pkeyutl", "-sign", "-rawin", "-inkey", "private.pem", "-in", "manifest.json", "-out", "signature.bin"),
+                ):
+                    subprocess.run([str(openssl), *command], check=True, capture_output=True,
+                                   timeout=5, cwd=signing, env=environment)
+                (signing / "private.pem").unlink()
+                assert (signing / "manifest.json").read_bytes() == unsigned
+                public.write_bytes((signing / "public.der").read_bytes())
+                signature.write_bytes((signing / "signature.bin").read_bytes())
+        else:
+            openssl = shutil.which("openssl")
+            assert openssl is not None, "the signed test requires OpenSSL"
+            for command in (
+                ("genpkey", "-algorithm", "Ed25519", "-out", private),
+                ("pkey", "-in", private, "-pubout", "-outform", "DER", "-out", public),
+                ("pkeyutl", "-sign", "-rawin", "-inkey", private, "-in", manifest_file, "-out", signature),
+            ):
+                subprocess.run([openssl, *map(str, command)], check=True, capture_output=True,
+                               timeout=5, cwd=fixture, env=environment)
+            private.unlink()
         signed_bytes, public_bytes = signature.read_bytes(), public.read_bytes()
         pin = hashlib.sha256(public_bytes).hexdigest()
         authenticated_assets = [manifest, asset(planner.SIGNATURE, signed_bytes), archive_record]
@@ -277,25 +325,26 @@ def check(dm, metadata_only=False):
             extra=(*flags[:2], "--public-key", home, *flags[4:]))
         run(authenticated_assets, True, None, error="package must be a regular file",
             extra=(*flags, "--package", home))
-        # A named pipe is an ordinary non-regular filesystem input. No
-        # writer or reader is started; every actual Lua call must terminate
-        # under its existing eight-second bound instead of waiting for data.
-        pipe = fixture / "именованный канал"
-        os.mkfifo(pipe, 0o600)
-        try:
-            run(authenticated_assets, True, None, error="release metadata must be a regular file",
-                release_path=pipe, extra=flags)
-            run(authenticated_assets, True, None, error="manifest must be a regular file",
-                manifest_path=pipe, extra=flags)
-            run(authenticated_assets, True, None, error="signature must be a regular file",
-                extra=("--signature", pipe, *flags[2:]))
-            run(authenticated_assets, True, None, error="public key must be a regular file",
-                extra=(*flags[:2], "--public-key", pipe, *flags[4:]))
-            run(authenticated_assets, True, None, error="package must be a regular file",
-                extra=(*flags, "--package", pipe))
-            assert stat.S_ISFIFO(pipe.stat().st_mode)
-        finally:
-            pipe.unlink()
+        if not windows_signed:
+            # A named pipe is an ordinary non-regular filesystem input. No
+            # writer or reader is started; every actual Lua call must terminate
+            # under its existing eight-second bound instead of waiting for data.
+            pipe = fixture / "именованный канал"
+            os.mkfifo(pipe, 0o600)
+            try:
+                run(authenticated_assets, True, None, error="release metadata must be a regular file",
+                    release_path=pipe, extra=flags)
+                run(authenticated_assets, True, None, error="manifest must be a regular file",
+                    manifest_path=pipe, extra=flags)
+                run(authenticated_assets, True, None, error="signature must be a regular file",
+                    extra=("--signature", pipe, *flags[2:]))
+                run(authenticated_assets, True, None, error="public key must be a regular file",
+                    extra=(*flags[:2], "--public-key", pipe, *flags[4:]))
+                run(authenticated_assets, True, None, error="package must be a regular file",
+                    extra=(*flags, "--package", pipe))
+                assert stat.S_ISFIFO(pipe.stat().st_mode)
+            finally:
+                pipe.unlink()
         # A subsequent valid invocation must still work, and must still
         # carry no install authorization.
         assert package_file.read_bytes() == damaged
@@ -305,21 +354,34 @@ def check(dm, metadata_only=False):
         assert package_file.read_bytes() == package
         assert signature.read_bytes() == signed_bytes and public.read_bytes() == public_bytes
         assert not private.exists() and not list(home.iterdir())
-        assert {x.name for x in fixture.iterdir()} == {
+        expected_names = {
             home.name, release_file.name, manifest_file.name, lua_file.name,
             public.name, signature.name, package_file.name,
         }
+        if relative_mode:
+            expected_names.add(local_scripts.name)
+            assert {p.name for p in local_scripts.iterdir()} == {
+                "release_update_plan.py", "release_manifest_signature.py", "release_preflight_io.py",
+            }
+            for p in local_scripts.iterdir():
+                assert p.read_bytes() == (Path(planner.__file__).parent / p.name).read_bytes()
+        assert {x.name for x in fixture.iterdir()} == expected_names
     print("DM_LUA_OFFLINE_PREFLIGHT_ASSET_STAGES_PASS")
     print("DM_LUA_OFFLINE_MANIFEST_TARGET_AND_BYTES_PASS")
     print("DM_LUA_SIGNED_PACKAGE_PRECHECK_PASS")
     print("DM_LUA_REGULAR_PREFLIGHT_INPUTS_PASS")
-    print("DM_LUA_PREFLIGHT_FIFO_REJECT_PASS")
+    if not windows_signed:
+        print("DM_LUA_PREFLIGHT_FIFO_REJECT_PASS")
+    else:
+        print("DM_LUA_NATIVE_WINDOWS_SIGNED_PACKAGE_PREFLIGHT_PASS")
     print("DM_LUA_SIGNED_PACKAGE_LENGTH_REJECT_PASS")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dm", type=Path)
-    parser.add_argument("--metadata-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--metadata-only", action="store_true")
+    mode.add_argument("--windows-signed", action="store_true")
     args = parser.parse_args()
-    check(args.dm.resolve(strict=True), args.metadata_only)
+    check(args.dm.resolve(strict=True), args.metadata_only, args.windows_signed)
