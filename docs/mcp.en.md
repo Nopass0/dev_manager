@@ -108,3 +108,5 @@ To narrow the search to a section, also supply an inclusive one-based `lineRange
 The `code.search` output schema lists only metadata: up to 100 `path` / `line` / `column` locations and the `truncated` flag. It has no source text fields and does not change the response or permissions.
 
 The official-client test covers exactly 64 explicit sources. A 65th source is rejected before the session starts; only selected files appear in search.
+
+The workspace display name is bounded to 128 Unicode scalar values, not 128 UTF-8 bytes, and a 129-scalar directory name is rejected before a session opens. The official client checks the exact name in both JSON representations and the output schema, with read-only search and unchanged fixture bytes.

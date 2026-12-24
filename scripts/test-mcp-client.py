@@ -624,6 +624,7 @@ async def check(binary: Path) -> None:
         await check_marker_id_boundaries(binary, Path(temp), env)
         await check_marker_source_id_byte_boundary(binary, Path(temp), env)
         await check_source_id_byte_boundary(binary, Path(temp), env)
+        await check_project_name_scalar_boundary(binary, Path(temp), env)
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
 
 
@@ -1262,6 +1263,46 @@ async def check_source_id_byte_boundary(binary: Path, root: Path,
     assert b"source path must be visible and project-relative" in rejected.stderr
     assert all((workspace / path).read_bytes() == data for path, data in fixtures.items())
     print("DM_MCP_SOURCE_ID_BYTE_BOUNDARY_PASS")
+
+
+async def check_project_name_scalar_boundary(binary: Path, root: Path,
+                                             env: dict[str, str]) -> None:
+    """Project display name is bounded by Unicode scalars, not UTF-8 bytes."""
+    # Below common Windows and Linux path-component limits, including the
+    # multibyte characters, while differing by exactly one Unicode scalar.
+    boundary = "a" * 126 + "ёж"
+    larger = boundary + "b"
+    assert (len(boundary), len(larger)) == (128, 129)
+    assert len(boundary.encode("utf-8")) > 128
+    approved, rejected = root / boundary, root / larger
+    fixtures = {approved: "needle ёж\r\nlast".encode("utf-8"), rejected: b"outside session\n"}
+    for workspace, content in fixtures.items():
+        workspace.mkdir()
+        (workspace / "fixture.rs").write_bytes(content)
+    args = ["mcp", "serve", "--workspace", str(approved), "--source", "fixture.rs"]
+    params = StdioServerParameters(command=str(binary), args=args, env=env)
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            await validate_project_info(session, approved, 1)
+            tools = {t.name: t for t in (await session.list_tools()).tools}
+            assert set(tools) == {"project.info", "code.search"}
+            result = await session.call_tool("project.info", {})
+            assert not result.isError and result.structuredContent["name"] == boundary
+            schema = Draft202012Validator(tools["project.info"].outputSchema)
+            assert not schema.is_valid({**result.structuredContent, "name": larger})
+            found = await session.call_tool("code.search", {"query": "needle", "sourceId": "fixture.rs"})
+            assert not found.isError and found.structuredContent == {"matches": [
+                {"path": "fixture.rs", "line": 1, "column": 1}], "truncated": False}
+            assert json.loads(found.content[0].text) == found.structuredContent
+    bad_args = ["mcp", "serve", "--workspace", str(rejected), "--source", "fixture.rs"]
+    failure = subprocess.run([str(binary), *bad_args], input=b"", capture_output=True,
+                             env={**os.environ, **env}, timeout=10)
+    assert failure.returncode == 1 and failure.stdout == b""
+    assert b"invalid workspace name" in failure.stderr
+    assert all((workspace / "fixture.rs").read_bytes() == content
+               for workspace, content in fixtures.items())
+    print("DM_MCP_PROJECT_NAME_SCALAR_BOUNDARY_PASS")
 
 
 if __name__ == "__main__":
