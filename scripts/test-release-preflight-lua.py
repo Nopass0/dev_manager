@@ -264,8 +264,31 @@ def check(dm, metadata_only=False, windows_signed=False):
                                    timeout=5, cwd=signing, env=environment)
                 (signing / "private.pem").unlink()
                 assert (signing / "manifest.json").read_bytes() == unsigned
-                public.write_bytes((signing / "public.der").read_bytes())
-                signature.write_bytes((signing / "signature.bin").read_bytes())
+                # Same public verification bytes, same pinned executable and
+                # cwd, differing only in relative vs absolute input names.
+                # This diagnostic cannot replace the actual Lua planner.
+                snapshots = {name: (signing / name).read_bytes()
+                             for name in ("public.der", "manifest.json", "signature.bin")}
+
+                def direct_verify(relative):
+                    def name(value):
+                        return value if relative else str(signing / value)
+
+                    return subprocess.run([
+                        str(openssl), "pkeyutl", "-verify", "-rawin", "-pubin", "-keyform", "DER",
+                        "-inkey", name("public.der"), "-sigfile", name("signature.bin"),
+                        "-in", name("manifest.json"),
+                    ], check=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL, timeout=5, cwd=signing, env=environment).returncode
+
+                relative_status = direct_verify(True)
+                absolute_status = direct_verify(False)
+                print(f"DM_LUA_WINDOWS_OPENSSL_PATH_CONTROL relative={relative_status} absolute={absolute_status}")
+                assert relative_status == 0, "direct relative verification did not accept the signed fixture"
+                for name, content in snapshots.items():
+                    assert (signing / name).read_bytes() == content
+                public.write_bytes(snapshots["public.der"])
+                signature.write_bytes(snapshots["signature.bin"])
         else:
             openssl = shutil.which("openssl")
             assert openssl is not None, "the signed test requires OpenSSL"

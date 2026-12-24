@@ -74,6 +74,47 @@ class SignedManifest(unittest.TestCase):
         self.assertEqual(bad.returncode, 2)
         self.assertFalse(bad.stdout)
 
+    def test_verifier_uses_owned_cwd_exact_bytes_and_relative_names(self):
+        # Force the actual verifier temp directory beneath the Unicode/space
+        # fixture. Resolve a relative executable selection before child cwd.
+        executable = Path(shutil.which("openssl")).resolve(strict=True)
+        try:
+            selected = os.path.relpath(executable, Path.cwd())
+        except ValueError:  # Windows drive letters may differ.
+            selected = str(executable)
+        expected = {"key": self.public.read_bytes(), "body": self.manifest.read_bytes(),
+                    "sig": self.signature.read_bytes()}
+        observed = []
+        real_run = subprocess.run
+
+        def inspect(command, **options):
+            self.assertEqual(command, [
+                str(executable), "pkeyutl", "-verify", "-rawin", "-pubin", "-keyform", "DER",
+                "-inkey", "key", "-sigfile", "sig", "-in", "body",
+            ])
+            root = Path(options["cwd"])
+            self.assertEqual(root.parent.resolve(), self.root.resolve())
+            self.assertTrue(root.name.startswith("dm-release-proof-"))
+            self.assertEqual({p.name for p in root.iterdir()}, set(expected))
+            for name, content in expected.items():
+                self.assertEqual((root / name).read_bytes(), content)
+            self.assertEqual(options, dict(cwd=str(root), stdin=subprocess.DEVNULL,
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                           check=False, timeout=5))
+            observed.append(root)
+            # This is the actual OpenSSL verification, not mocked success.
+            return real_run(command, **options)
+
+        with mock.patch.object(tempfile, "tempdir", str(self.root)), \
+                mock.patch.object(shutil, "which", return_value=selected), \
+                mock.patch.object(subprocess, "run", side_effect=inspect):
+            self.assertEqual(self.plan(), "metadata-match-signature-verified")
+        self.assertEqual(len(observed), 1)
+        self.assertFalse(observed[0].exists())
+        self.assertEqual(self.public.read_bytes(), expected["key"])
+        self.assertEqual(self.manifest.read_bytes(), expected["body"])
+        self.assertEqual(self.signature.read_bytes(), expected["sig"])
+
     def test_package_cli_requires_signature_and_never_authorizes_installation(self):
         release = self.root / "saved release.json"
         release.write_text(json.dumps(self.release), encoding="utf-8")

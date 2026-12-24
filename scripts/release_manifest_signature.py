@@ -34,6 +34,11 @@ def verify(manifest, signature, public_key, fingerprint):
     openssl = shutil.which("openssl")
     if openssl is None:
         raise ValueError("OpenSSL 3.x is required for offline signature verification")
+    # Resolve the selected existing executable before setting a different
+    # child working directory. Fixed relative input filenames avoid passing
+    # the potentially non-ASCII temporary-directory path through OpenSSL's
+    # command-line filename encoding.
+    openssl = str(Path(openssl).resolve(strict=True))
     with tempfile.TemporaryDirectory(prefix="dm-release-proof-") as root:
         files = {name: Path(root) / name for name in ("key", "body", "sig")}
         for name, data in (("key", public_key), ("body", manifest), ("sig", signature)):
@@ -41,10 +46,9 @@ def verify(manifest, signature, public_key, fingerprint):
         try:
             result = subprocess.run([
                 openssl, "pkeyutl", "-verify", "-rawin", "-pubin", "-keyform", "DER",
-                "-inkey", str(files["key"]), "-sigfile", str(files["sig"]),
-                "-in", str(files["body"]),
+                "-inkey", "key", "-sigfile", "sig", "-in", "body",
             ], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                check=False, timeout=5)
+                check=False, timeout=5, cwd=root)
         except subprocess.TimeoutExpired as error:
             raise ValueError("signature verification timed out") from error
         if result.returncode != 0:
