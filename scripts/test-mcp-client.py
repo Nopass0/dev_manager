@@ -623,6 +623,7 @@ async def check(binary: Path) -> None:
         await check_independent_snapshot_generations(binary, Path(temp), env)
         await check_marker_id_boundaries(binary, Path(temp), env)
         await check_marker_source_id_byte_boundary(binary, Path(temp), env)
+        await check_source_id_byte_boundary(binary, Path(temp), env)
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
 
 
@@ -1206,6 +1207,61 @@ async def check_marker_source_id_byte_boundary(binary: Path, root: Path,
     assert b"ID:SOURCE:START-END" in rejected.stderr
     assert all((workspace / path).read_bytes() == data for path, data in fixtures.items())
     print("DM_MCP_MARKER_SOURCE_ID_BYTE_BOUNDARY_PASS")
+
+
+async def check_source_id_byte_boundary(binary: Path, root: Path,
+                                        env: dict[str, str]) -> None:
+    """Source selection accepts an exact 512-byte ID, not 513 bytes."""
+    workspace = root / "p512"
+    # Two Unicode components, each within filesystem component limits.
+    # UTF-16 path length is much shorter than the UTF-8 byte budget.
+    directory = "界" * 84
+    filename = "語" * 84 + ".rs"
+    boundary = f"src/{directory}/{filename}"
+    larger = f"src/{directory}a/{filename}"
+    assert (len(boundary.encode()), len(larger.encode())) == (512, 513)
+    fixtures = {boundary: "ёж needle\r\nlast".encode("utf-8"),
+                larger: b"outside selection\n"}
+    for path, data in fixtures.items():
+        target = workspace / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    base = ["mcp", "serve", "--workspace", str(workspace), "--source", boundary]
+    params = StdioServerParameters(command=str(binary),
+        args=[*base, "--allow-source-read"], env=env)
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            await validate_project_info(session, workspace, 1, sources=True)
+            tools = {t.name: t for t in (await session.list_tools()).tools}
+            assert set(tools) == {"project.info", "code.search", "code.read"}
+            page = await session.call_tool("project.info", {"sourceOffset": 0})
+            assert not page.isError
+            assert page.structuredContent["sourcePage"] == {"ids": [boundary], "nextOffset": None}
+            assert json.loads(page.content[0].text) == page.structuredContent
+            for tool, args, expected in [
+                ("code.search", {"query": "needle", "sourceId": boundary},
+                 {"matches": [{"path": boundary, "line": 1, "column": 4}], "truncated": False}),
+                ("code.read", {"path": boundary, "start": 1, "count": 2},
+                 {"path": boundary, "lines": [{"number": 1, "text": "ёж needle"},
+                                                {"number": 2, "text": "last"}]}),
+            ]:
+                result = await session.call_tool(tool, args)
+                assert not result.isError and result.structuredContent == expected
+                assert json.loads(result.content[0].text) == expected
+                Draft202012Validator(tools[tool].outputSchema).validate(expected)
+            for tool, args in [
+                ("code.search", {"query": "outside", "sourceId": larger}),
+                ("code.read", {"path": larger, "start": 1, "count": 1}),
+            ]:
+                result = await session.call_tool(tool, args)
+                assert result.isError and result.structuredContent is None
+    rejected = subprocess.run([str(binary), *base, "--source", larger],
+        input=b"", capture_output=True, env={**os.environ, **env}, timeout=10)
+    assert rejected.returncode == 1 and rejected.stdout == b""
+    assert b"source path must be visible and project-relative" in rejected.stderr
+    assert all((workspace / path).read_bytes() == data for path, data in fixtures.items())
+    print("DM_MCP_SOURCE_ID_BYTE_BOUNDARY_PASS")
 
 
 if __name__ == "__main__":

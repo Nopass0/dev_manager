@@ -25,7 +25,9 @@ and 128 KiB each. Hidden directories and links are rejected; Unix hard links
 are also rejected. This is not OS-level isolation from concurrent local changes.
 There is no write, shell, Lua runner, network transport or deployment.
 The client fixture checks an exact 128 KiB source through its final line;
-a file that exceeds the limit by one byte is rejected at startup.
+a file that exceeds the limit by one byte is rejected at startup. The test
+also discovers an exact 512-UTF-8-byte source ID and reuses it for search
+and opted-in excerpts; a 513-byte source ID is rejected at startup.
 
 ## Check the executable before connecting
 
