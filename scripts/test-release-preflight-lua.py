@@ -137,6 +137,27 @@ def check(dm, metadata_only=False, windows_signed=False):
         run(all_assets, False, "manifest-not-provided")
         manifest_file.write_bytes(unsigned)
         run(all_assets, True, "metadata-match-signature-unverified")
+        # Numeric stable-version boundaries through the native Lua caller.
+        # Every rejected or skipped comparison must leave the unused fixture
+        # input absent and cannot authorize an installation.
+        skipped_version_manifest = fixture / "unused version manifest.json"
+        for installed in ("0.0.0", "1.9.18446744073709551615"):
+            run(all_assets, True, "metadata-match-signature-unverified", current=installed)
+        for installed in ("1.10.0", "1.10.1", "18446744073709551615.0.0"):
+            run(all_assets, True, "not-newer", current=installed,
+                manifest_path=skipped_version_manifest)
+            assert not skipped_version_manifest.exists()
+        for installed in ("01.9.99", "1.09.99", "1.9.099", "1.9.99-rc.1"):
+            run(all_assets, True, None, current=installed,
+                error="expected a canonical stable MAJOR.MINOR.PATCH",
+                manifest_path=skipped_version_manifest)
+            assert not skipped_version_manifest.exists()
+        for installed in ("18446744073709551616.0.0", "1.18446744073709551616.0",
+                          "1.9.18446744073709551616"):
+            run(all_assets, True, None, current=installed,
+                error="version component exceeds u64", manifest_path=skipped_version_manifest)
+            assert not skipped_version_manifest.exists()
+        print("DM_LUA_PREFLIGHT_VERSION_BOUNDARIES_PASS")
         # The offered ZIP is not a candidate unless its target is in the manifest.
         absent_target = json.dumps({"schema": 1, "version": version, "packages": {}}).encode()
         manifest_file.write_bytes(absent_target)
