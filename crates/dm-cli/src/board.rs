@@ -433,6 +433,7 @@ fn render_html() -> String {
     <p id="edit-error" role="status"></p>
     <div class="move-actions">
       <button id="edit-cancel" type="button">Отмена</button>
+      <button id="edit-reconcile" type="button" hidden>Проверить состояние</button>
       <button id="edit-submit" type="submit" disabled>Сохранить</button>
     </div>
   </form>

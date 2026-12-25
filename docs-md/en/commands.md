@@ -114,6 +114,10 @@ Cards with existing descriptions, labels or nonzero priorities show a collapsed 
 
 **Edit** remains available on filtered cards. It saves only the title (up to 512 UTF-8 bytes) and description (up to 4096 bytes), preserving the ID, position, labels and priority. If another tab changed the text, the form keeps your draft and blocks overwriting the newer text. Copy what you need and reopen the card.
 
+If the response to Edit is lost, choose **Check status** before attempting to save again. The draft remains visible and read-only during uncertainty. The check uses only a fresh read: identical replacement text closes the dialog; unchanged original text enables a manual Save; any other text (or missing card) preserves the draft and prevents overwriting it. Cancel closes the draft and leaves the global **Refresh board** guard in place. No edit is replayed automatically. To reproduce in the isolated browser fixture, set `DM_BINARY` and run `node scripts/test-kanban-lost-edit-response.cjs`.
+
+![Actual Chromium edit dialog with preserved draft and status check](../../assets/kanban-lost-edit-mobile.webp)
+
 If the change was saved but the board could not show fresh data, choose **Refresh board**. It fetches the board again without resending your change or clearing filters. Expanded details stay open when the board updates in the same tab, including after a move; reloading the page resets them. If you focus Details on the moving card while the move is pending, focus stays on that control after the move.
 
 ![Actual local board: card editor in Chromium at 390 px](../../assets/kanban-card-edit-mobile.webp)

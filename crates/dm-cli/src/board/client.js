@@ -34,7 +34,7 @@ const openMoveDialog = bindMoveDialog({
   report: () => message.textContent,
 });
 
-const openEditDialog = bindEditDialog({save: editCard});
+const openEditDialog = bindEditDialog({save: editCard, reconcile: reconcileEdit});
 
 function clearMarker() {
   if (marker) marker.classList.remove('drop-before', 'drop-end');
@@ -487,6 +487,30 @@ async function editCard(id, payload) {
       return 'saved-refresh-failed';
     }
   } catch {
+    offerUnknownWriteRefresh();
+    return 'unknown';
+  } finally {
+    busy = false;
+  }
+}
+
+// Reconcile only through a fresh GET; never replay an uncertain POST.
+async function reconcileEdit(id, payload) {
+  if (busy) return 'failed';
+  busy = true;
+  try {
+    await load();
+    const card = tasks.find(task => task.id === id);
+    const matches = text => card && card.title === text.title && card.description === text.description;
+    if (matches(payload.replacement)) {
+      message.textContent = 'Сервер уже хранит этот текст.';
+      return 'saved';
+    }
+    message.textContent = 'Доска обновлена.';
+    if (matches(payload.expected)) return 'unchanged';
+    return 'stale';
+  } catch {
+    offerUnknownWriteRefresh();
     return 'failed';
   } finally {
     busy = false;
