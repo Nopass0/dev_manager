@@ -128,3 +128,9 @@ remain unchanged and repeats the original valid package check. Installation
 remains unauthorized and no executable is extracted.
 
 The documented Lua example returns a successful, non-installing JSON report for an equal or older release (not-newer) and for a draft or prerelease (not-a-stable-release), without requiring a saved manifest. The native fixture checks all four skip cases and confirms the inputs remain unchanged.
+
+The native Lua smoke checks that the child inherits the working directory
+and a Unicode environment value, and captures 128 KiB each of alternating
+stdout and stderr without merging or truncation, preserving exit code 7.
+The eight-second watchdog belongs to the test harness; it does not add a
+timeout to `dm_os.exec`. Check current CI for the platform results.

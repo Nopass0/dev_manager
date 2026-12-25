@@ -50,6 +50,7 @@ def check(dm, metadata_only=False, windows_signed=False):
         environment = {k: os.environ[k] for k in ("PATH", "LD_LIBRARY_PATH")
                        if k in os.environ}
         environment.update(HOME=str(home), LC_ALL="C.UTF-8", DM_FIXTURE_CWD=str(fixture),
+                           DM_FIXTURE_CHILD_VALUE="значение окружения",
                            PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
         if relative_mode:
             # Use only fixture-owned relative arguments in the platform shell.
@@ -215,15 +216,15 @@ def check(dm, metadata_only=False, windows_signed=False):
         print("DM_LUA_PREFLIGHT_EXACT_METADATA_LIMITS_PASS")
         # Direct native Lua shell contract: a quoted executable, Unicode
         # path + argument with spaces, exact separated streams and exit code.
-        def check_shell_command(command, stdout, stderr):
+        def check_shell_command(command, stdout, stderr, *, repeat=1):
             equals = "="
             while f"]{equals}]" in command:
                 equals += "="
             lua_file.write_text(
                 f'local out = dm_os.exec([{equals}[{command}]{equals}])\n'
                 'assert(out.code == 7, out.code)\n'
-                f'assert(out.stdout == {json.dumps(stdout)}, out.stdout)\n'
-                f'assert(out.stderr == {json.dumps(stderr)}, out.stderr)\n'
+                f'assert(out.stdout == string.rep({json.dumps(stdout)}, {repeat}), #out.stdout)\n'
+                f'assert(out.stderr == string.rep({json.dumps(stderr)}, {repeat}), #out.stderr)\n'
                 'print("DM_LUA_EXEC_QUOTING_RESULT")\n', encoding="utf-8")
             result = subprocess.run([str(dm), "lua", str(lua_file)], cwd=fixture,
                                     env=environment, capture_output=True, text=True,
@@ -233,7 +234,10 @@ def check(dm, metadata_only=False, windows_signed=False):
 
         arg_script = fixture / "тест аргументов.py"
         arg_script.write_text(
-            'import sys\n'
+            'import os, sys\n'
+            'from pathlib import Path\n'
+            'assert Path.cwd().resolve() == Path(os.environ["DM_FIXTURE_CWD"]).resolve()\n'
+            'assert os.environ["DM_FIXTURE_CHILD_VALUE"] == "значение окружения"\n'
             'assert sys.argv[1:] == ["значение с пробелами", "plain"]\n'
             'sys.stdout.buffer.write(b"dm-exec-stdout")\n'
             'sys.stderr.buffer.write(b"dm-exec-stderr")\n'
@@ -261,6 +265,31 @@ def check(dm, metadata_only=False, windows_signed=False):
             check_shell_command("printf dm-shell-stdout; printf dm-shell-stderr >&2; exit 7",
                                 "dm-shell-stdout", "dm-shell-stderr")
         print("DM_LUA_EXEC_QUOTING_AND_SHELL_SEMANTICS_PASS")
+
+        # The child writes alternating blocks larger than an ordinary pipe.
+        # Neither stream may be truncated/merged, or block the other stream.
+        # The parent test's timeout bounds the run; this is not a dm timeout.
+        stream_script = fixture / "large streams.py"
+        stream_script.write_text(
+            'import sys\n'
+            'for _ in range(32):\n'
+            '    sys.stdout.buffer.write(b"A" * 4096)\n'
+            '    sys.stdout.buffer.flush()\n'
+            '    sys.stderr.buffer.write(b"B" * 4096)\n'
+            '    sys.stderr.buffer.flush()\n'
+            'raise SystemExit(7)\n', encoding="utf-8")
+        stream_before = stream_script.read_bytes()
+        try:
+            args = ["-B", argument(stream_script)]
+            if os.name == "nt":
+                command = '"' + sys.executable + '" ' + subprocess.list2cmdline(args)
+            else:
+                command = shlex.join([sys.executable, *args])
+            check_shell_command(command, "A", "B", repeat=32 * 4096)
+            assert stream_script.read_bytes() == stream_before
+        finally:
+            stream_script.unlink()
+        print("DM_LUA_EXEC_LARGE_SEPARATE_STREAMS_PASS")
 
         if relative_mode:
             # The documented example must run through the real CLI, including
