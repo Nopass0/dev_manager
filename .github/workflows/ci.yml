@@ -56,6 +56,23 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test Kanban restart and ordered persistence
+        env:
+          DM_BINARY: ${{ github.workspace }}/target/debug/dm${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: node scripts/test-kanban-restart.cjs
+      - name: Test Kanban exhausted ID persistence
+        env:
+          DM_BINARY: ${{ github.workspace }}/target/debug/dm${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: node scripts/test-kanban-id-boundary.cjs
+      - name: Test Kanban damaged storage recovery
+        env:
+          DM_BINARY: ${{ github.workspace }}/target/debug/dm${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: node scripts/test-kanban-storage-recovery.cjs
+
   build-release:
     name: Release build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
