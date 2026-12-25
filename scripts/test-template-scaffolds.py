@@ -68,6 +68,49 @@ def verify_rust_library(project, initial, root, env, service):
     print("DM_RUST_LIBRARY_OFFLINE_BUILD_TEST_PASS")
 
 
+
+def verify_go_scaffold(name, project, initial, root, env, service):
+    """Compile standard-library Go scaffolds offline, without starting them."""
+    assert name in {"go-api", "go-grpc"}
+    assert initial["go.mod"].decode("utf-8") == f"module {service}\n\ngo 1.22\n"
+    assert "go.sum" not in initial
+    go = shutil.which("go", path=env.get("PATH"))
+    assert go, "Go scaffolding test requires an installed Go 1.22+ toolchain"
+    go_root = root / "isolated-go тест"
+    cache = go_root / "cache"
+    module_cache = go_root / "modules"
+    workspace = go_root / "workspace"
+    temporary = go_root / "tmp"
+    for directory in (cache, module_cache, workspace, temporary):
+        directory.mkdir(parents=True, exist_ok=True)
+    build = go_root / "artifacts"
+    build.mkdir(exist_ok=True)
+    output = build / (name + (".exe" if os.name == "nt" else ""))
+    go_env = {**env, "GOENV": "off", "GOWORK": "off", "GOTOOLCHAIN": "local",
+              "GO111MODULE": "on", "GOFLAGS": "", "GOPROXY": "off",
+              "GOSUMDB": "off", "CGO_ENABLED": "0", "GOCACHE": str(cache),
+              "GOMODCACHE": str(module_cache), "GOPATH": str(workspace),
+              "GOTMPDIR": str(temporary)}
+    steps = [("build", "-mod=readonly", "-buildvcs=false", "-trimpath", "-o", str(output), ".")]
+    if name == "go-api":
+        steps.append(("test", "-mod=readonly", "-buildvcs=false", "-count=1", "-v", "./..."))
+    for args in steps:
+        result = subprocess.run([go, *args], cwd=project, env=go_env,
+                                capture_output=True, timeout=180)
+        if result.returncode != 0:
+            raise RuntimeError(f"go {args}: {result.returncode}: "
+                               f"{result.stdout!r} {result.stderr!r}")
+        if args[0] == "test":
+            assert b"--- PASS: TestHealthStatus" in result.stdout, result.stdout
+    assert output.is_file() and output.stat().st_size > 0, output
+    assert snapshot(project) == initial, "Go changed generated source or configuration"
+    assert not any(module_cache.rglob("*")), "Unexpected external Go module"
+    # The go-grpc template is a TCP skeleton, not a working gRPC service.
+    print(f"DM_GO_OFFLINE_BUILD_PASS {name}")
+    if name == "go-api":
+        print("DM_GO_API_GENERATED_TEST_PASS")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dm", type=Path, help="path to a compiled dm or dm.exe")
@@ -115,6 +158,8 @@ def main():
             assert snapshot(project) == initial, f"read/dry-run changed {name}"
             if name == "rust-lib":
                 verify_rust_library(project, initial, root, env, service)
+            if name in {"go-api", "go-grpc"}:
+                verify_go_scaffold(name, project, initial, root, env, service)
             print(f"DM_TEMPLATE_SCAFFOLD_PASS {name}")
         print(f"DM_TEMPLATE_SCAFFOLDS_PASS count={len(TEMPLATES)}")
 
