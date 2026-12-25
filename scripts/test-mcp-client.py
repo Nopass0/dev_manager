@@ -1125,7 +1125,27 @@ async def check_concurrent_metadata_reads(binary: Path, root: Path, env: dict[st
                     assert answer.structuredContent == expected
                     assert json.loads(answer.content[0].text) == expected
                     Draft202012Validator(tools[tool].outputSchema).validate(expected)
+            # Ordinary schema errors interleaved with valid read requests
+            # must not consume another response or change the session grant.
+            invalid = [
+                ("code.search", {"query": "", "limit": 0}, None),
+                ("project.markers", {"id": "alpha", "idPrefix": "a"}, None),
+                ("project.info", {"sourceOffset": -1}, None),
+            ]
+            mixed = [reads[0], invalid[0], reads[1], invalid[1], reads[2], invalid[2], reads[3]]
+            for batch in (mixed, mixed[::-1]):
+                answers = await asyncio.gather(*(session.call_tool(tool, args) for tool, args, _ in batch))
+                for answer, (tool, _, expected) in zip(answers, batch, strict=True):
+                    if expected is None:
+                        assert answer.isError and answer.structuredContent is None
+                        assert len(answer.content) == 1 and answer.content[0].text
+                    else:
+                        assert not answer.isError and answer.structuredContent == expected
+                        assert json.loads(answer.content[0].text) == expected
+                        Draft202012Validator(tools[tool].outputSchema).validate(expected)
+            await validate_project_info(session, project, 2, markers=True)
             assert {tool.name for tool in (await session.list_tools()).tools} == set(tools)
+            print("DM_MCP_MIXED_CONCURRENT_RESPONSES_PASS")
     assert all((project / name).read_bytes() == content for name, content in files.items())
     print("DM_MCP_CONCURRENT_METADATA_RESPONSES_PASS")
 
