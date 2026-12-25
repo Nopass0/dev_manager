@@ -159,7 +159,7 @@ async function run(binary) {
 
     const tags = page.getByRole('combobox', {name: 'Метка'});
     const titles = () => page.locator('.card:visible .title').allTextContents();
-    const search = page.getByRole('searchbox', {name: 'Поиск по названиям'});
+    const search = page.getByRole('searchbox', {name: 'Поиск по названию, описанию и меткам'});
     const clear = page.getByRole('button', {name: 'Сбросить фильтры'});
     assert.equal(await clear.isDisabled(), true);
     assert.equal(await tags.locator('option[value=release]').count(), 1);
@@ -372,7 +372,7 @@ async function run(binary) {
     let markMove;
     const delayed = new Promise(resolve => { releaseMove = resolve; });
     const moveReached = new Promise(resolve => { markMove = resolve; });
-    const boardSearch = page.getByRole('searchbox', {name: 'Поиск по названиям'});
+    const boardSearch = page.getByRole('searchbox', {name: 'Поиск по названию, описанию и меткам'});
     await page.route(moveUrl, async route => {
       markMove();
       await delayed;

@@ -54,6 +54,15 @@ function filterKey(text) {
   return text.trim().toLowerCase().normalize('NFC');
 }
 
+// Search each normalized field separately; a query never spans field boundaries.
+function matchesSearch(row, query) {
+  if (!query || row.title.includes(query) || row.description.includes(query)) return true;
+  for (const label of row.tags) {
+    if (label.includes(query)) return true;
+  }
+  return false;
+}
+
 function refreshTagOptions() {
   const chosen = tagFilter.value;
   const selected = tagFilter.selectedOptions[0];
@@ -110,8 +119,9 @@ function filterCards() {
   for (const column of columns) {
     const cards = cardRows.get(column) || [];
     let shown = 0;
-    for (const {card, title, tags, priority: rowPriority, restrictedActions} of cards) {
-      const visible = title.includes(query) && (tag === '' || tags.has(tag))
+    for (const row of cards) {
+      const {card, tags, priority: rowPriority, restrictedActions} = row;
+      const visible = matchesSearch(row, query) && (tag === '' || tags.has(tag))
         && (priority === '' || rowPriority === Number(priority));
       if (card.hidden === visible) card.hidden = !visible;
       if (card.draggable === filtering) card.draggable = !filtering;
@@ -215,6 +225,7 @@ function render() {
       rows.push({
         card,
         title: filterKey(task.title),
+        description: filterKey(task.description || ''),
         priority: task.priority ?? 0,
         tags: new Set((task.tags || []).map(filterKey)),
         restrictedActions: [...actions.children].filter(action => action !== edit),

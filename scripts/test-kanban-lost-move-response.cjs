@@ -26,7 +26,7 @@ async function verify(origin) {
       await route.abort('connectionreset');
     });
     await page.goto(origin.href);
-    const finder = page.getByLabel('Поиск по названиям');
+    const finder = page.getByLabel('Поиск по названию, описанию и меткам');
     await page.locator('#todo [data-id=t1]').getByRole('button', {name:'Переместить в Doing'}).click();
     await page.getByText(/Нет ответа сервера/).waitFor();
     assert.equal(await page.locator('#todo [data-id=t1]').count(), 1);

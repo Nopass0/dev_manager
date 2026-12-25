@@ -29,7 +29,7 @@ async function run() {
     await page.goto(url.href);
     await page.waitForFunction(size => document.querySelectorAll('.card').length === size, size);
 
-    const search = page.getByRole('searchbox', {name: 'Поиск по названиям'});
+    const search = page.getByRole('searchbox', {name: 'Поиск по названию, описанию и меткам'});
     const jump = page.locator('#board-jump-results');
     assert.equal(await jump.isVisible(), false);
     const visible = page.locator('.card:visible .title');

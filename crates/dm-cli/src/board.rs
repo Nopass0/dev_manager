@@ -372,7 +372,7 @@ fn render_html() -> String {
 <div class="search-bar">
   <div class="search-controls">
     <div>
-      <label for="board-search">Поиск по названиям</label>
+      <label for="board-search">Поиск по названию, описанию и меткам</label>
       <input id="board-search" type="search" autocomplete="off" aria-keyshortcuts="Control+Shift+F Enter Shift+Enter" placeholder="Например: выпуск">
     </div>
     <div>

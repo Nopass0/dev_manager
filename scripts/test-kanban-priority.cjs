@@ -16,9 +16,9 @@ function legacyChecksum(json) {
 async function verify(origin, cwd) {
   const board = path.join(cwd, '.dm', 'board.json');
   const json = JSON.stringify({tasks: [
-    {id: 'one', title: 'Выпуск API', tags: ['релиз'], priority: 7, status: 'todo'},
+    {id: 'one', title: 'Выпуск API', description: 'Проверка Café\nготова', tags: ['релиз'], priority: 7, status: 'todo'},
     {id: 'two', title: 'Выпуск Web', tags: ['релиз'], priority: 2, status: 'todo'},
-    {id: 'three', title: 'Выпуск CLI', tags: ['инструменты'], priority: 7, status: 'doing'},
+    {id: 'three', title: 'Выпуск CLI', tags: ['инструменты', 'CAFÉ'], priority: 7, status: 'doing'},
     {id: 'four', title: 'Документация', tags: ['релиз'], status: 'done'},
   ]}, null, 2);
   await mkdir(path.dirname(board), {recursive: true});
@@ -37,6 +37,35 @@ async function verify(origin, cwd) {
     const search = page.getByRole('searchbox');
     const shown = () => page.locator('.card:not([hidden])').evaluateAll(cards => cards.map(n => n.dataset.id));
     assert.deepEqual(await priority.locator('option').evaluateAll(opts => opts.map(o => o.value)), ['', '0', '2', '7']);
+    // A single case-insensitive NFC query finds text in collapsed descriptions
+    // and partial labels, but never joins text across two separate fields.
+    await search.fill('  CAFE\u0301  ');
+    assert.deepEqual(await shown(), ['one', 'three']);
+    assert.equal(await page.locator('.card-details[open]').count(), 0);
+    if (process.env.DM_BOARD_METADATA_SCREENSHOT) {
+      await page.screenshot({path: process.env.DM_BOARD_METADATA_SCREENSHOT, fullPage: true});
+    }
+    await search.fill('афе'); // Cyrillic e is not equal to Latin e.
+    assert.deepEqual(await shown(), []);
+    await search.fill('api проверка');
+    assert.deepEqual(await shown(), []);
+    await search.fill('фé');
+    assert.deepEqual(await shown(), []);
+    await search.fill('afé');
+    assert.deepEqual(await shown(), ['one', 'three']);
+    await tag.selectOption('релиз');
+    assert.deepEqual(await shown(), ['one']);
+    await priority.selectOption('2');
+    assert.deepEqual(await shown(), []);
+    await search.press('Escape');
+    assert.deepEqual(await shown(), ['two']);
+    assert.equal(await tag.inputValue(), 'релиз');
+    assert.equal(await priority.inputValue(), '2');
+    await page.locator('#board-clear-filters').press('Enter');
+    assert.deepEqual(await shown(), ['one', 'two', 'three', 'four']);
+    assert.deepEqual(await writes, []);
+    assert.deepEqual(await readFile(board), initial);
+
     await priority.selectOption('7');
     assert.deepEqual(await shown(), ['one', 'three']);
     await tag.selectOption('релиз');
@@ -61,7 +90,7 @@ async function verify(origin, cwd) {
     assert.deepEqual(writes, []);
     assert.deepEqual(await readFile(board), initial);
     assert.deepEqual(errors, []);
-    console.log('PASS: priority, tag and title filter intersection, unset priority, reset and byte-identical board');
+    console.log('PASS: metadata search, label/priority intersection, unset priority, reset and byte-identical board');
   } finally {
     await browser.close();
   }

@@ -139,7 +139,7 @@ async function run() {
     assert.equal(settled.status, current.status);
     // Editing is independent of DnD's search guard. Renaming a matching
     // card out of the filter must not change the filter or strand focus.
-    const search = a.getByRole('searchbox', { name: 'Поиск по названиям' });
+    const search = a.getByRole('searchbox', { name: 'Поиск по названию, описанию и меткам' });
     await search.fill(current.title);
     await a.waitForFunction(() =>
       [...document.querySelectorAll('.card:not([hidden])')].map(card => card.dataset.id).join() === 't1');

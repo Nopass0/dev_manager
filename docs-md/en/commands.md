@@ -110,7 +110,7 @@ Use “Move…” to select a destination and exact insertion point with the key
 
 ![Kanban dialog showing the destination and insertion point](../../assets/kanban-move-dialog.webp)
 
-Cards with existing descriptions, labels or nonzero priorities show a collapsed Details section. Open it with the keyboard, mouse or touch. Opening it does not edit the card, write the project file or change the order. Name search remains title-only. The separate **Label** list uses existing card labels (case-insensitive and Unicode-normalized) and can be combined with title search. The Priority list selects a numeric value or unprioritized cards and can be combined with title and label. Clear all active filters to move or delete cards; filters never write to the board.
+Cards with existing descriptions, labels or nonzero priorities show a collapsed Details section. Open it with the keyboard, mouse or touch. Opening it does not edit the card, write the project file or change the order. Search checks the title, description and each label separately. The separate **Label** list uses existing card labels (case-insensitive and Unicode-normalized) and can be combined with text search. The Priority list selects a numeric value or unprioritized cards and can be combined with text search and label. Clear all active filters to move or delete cards; filters never write to the board.
 
 **Edit** remains available on filtered cards. It saves only the title (up to 512 UTF-8 bytes) and description (up to 4096 bytes), preserving the ID, position, labels and priority. If another tab changed the text, the form keeps your draft and blocks overwriting the newer text. Copy what you need and reopen the card.
 
@@ -140,6 +140,7 @@ If a saved rename changes which cards match, the results update without clearing
 
 [Actual 390 px Chromium capture with an active label filter](../../assets/kanban-tag-filter-mobile.webp). If another tab removes the selected label, the filter stays active until you clear it or select another label.
 [Chromium capture at 390 px: label and priority applied together](../../assets/kanban-priority-filter-mobile.webp).
+[Actual description and label search at 390 px](../../assets/kanban-metadata-search-mobile.webp): CAFÉ finds two cards through separate metadata fields.
 
 [Actual 390 px Chromium capture: a deleted last label remains selected](../../assets/kanban-missing-tag-mobile.webp). With Playwright and Chromium installed, run `DM_BINARY=./target/debug/dm node scripts/test-kanban-missing-tag.cjs` (set `DM_BINARY` to the built executable on Windows). It starts its own temporary board and two browser tabs.
 
@@ -147,7 +148,7 @@ If a saved rename changes which cards match, the results update without clearing
 
 ![Actual Chromium capture at 390 px: Details stays focused after the card moves](../../assets/kanban-move-details-focus.webp)
 
-Search matches card titles case-insensitively and shows visible/total counts. An empty column is marked differently from a column with no matching titles. While searching, card moves and deletion are disabled to preserve unambiguous positions. Press Escape in the search field (or clear it) to restore all cards and their saved order without rewriting the board. For the 104-card browser scenario, start a separate empty loopback board on port 19120 and run `node scripts/test-kanban-search.cjs`.
+Search matches card titles, descriptions and labels case-insensitively and shows visible/total counts. An empty column is marked differently from a column with no matching cards. While searching, card moves and deletion are disabled to preserve unambiguous positions. Press Escape in the search field (or clear it) to restore all cards and their saved order without rewriting the board. For the 104-card browser scenario, start a separate empty loopback board on port 19120 and run `node scripts/test-kanban-search.cjs`.
 For a 1,000-card stress check, start a fresh empty board and set `DM_BOARD_SEARCH_SIZE=1000` before running the script again. It reports median and maximum search handler and DOM time, not frame rate.
 
 
@@ -163,7 +164,7 @@ If another tab deleted the card, the move is not retried. The board refreshes th
 
 Legacy storage check: run `node scripts/test-kanban-legacy-board.cjs ./target/debug/dm` after building the CLI (use `target/debug/dm.exe` on Windows). The script launches its own loopback instance and old-format fixture. A real write failure must leave both the UI and original file untouched. A precise retry must preserve IDs, descriptions, tags, priorities and all other card positions after reload. The on-disk checksum format is unchanged and detects accidental corruption; it is not authentication. The same browser check verifies that Escape discards a changed draft and returns focus to the card on a 390 px viewport, without a save request.
 
-If another tab changes the selected card position, a conflict reloads the board contents without retrying the write. The move dialog lists updated positions and focuses the position control; choose again or press Escape. Run `node scripts/test-kanban-two-tabs.cjs` against a fresh board on port 19121. It also checks that two overlapping edits preserve both the saved text and the unsaved draft. To recover, copy what you need from the form, close it, reopen the refreshed card, and manually apply the chosen change. The browser test keeps the other tab’s title and checks that the new description survives a reload. It also verifies that a card renamed outside the active title filter returns focus to search and that clearing the filter restores the saved order without a write.
+If another tab changes the selected card position, a conflict reloads the board contents without retrying the write. The move dialog lists updated positions and focuses the position control; choose again or press Escape. Run `node scripts/test-kanban-two-tabs.cjs` against a fresh board on port 19121. It also checks that two overlapping edits preserve both the saved text and the unsaved draft. To recover, copy what you need from the form, close it, reopen the refreshed card, and manually apply the chosen change. The browser test keeps the other tab’s title and checks that the new description survives a reload. It also verifies that a card renamed outside the active text filter returns focus to search and that clearing the filter restores the saved order without a write.
 
 ![The edit conflict retains the local draft](../../assets/kanban-edit-conflict.webp)
 
