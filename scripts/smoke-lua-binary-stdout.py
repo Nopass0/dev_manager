@@ -95,6 +95,28 @@ assert(p.read_all() == "")
 log.info("DM_LUA_WAIT_THEN_READ_BYTES_PASS")
 """
 
+# Exercise more than an ordinary OS pipe buffer; drain before wait.
+LARGE_CHILD = r"""import sys
+block = bytes(range(256)) * 1024
+sys.stdout.buffer.write(b'header\r\n')
+sys.stdout.buffer.write(block)
+sys.stdout.buffer.flush()
+sys.stderr.buffer.write(b'LARGE_CHILD_STDERR_ONLY\n')
+raise SystemExit(45)
+"""
+LARGE_LUA = r"""
+local p = proc_io.spawn([[PROBE_COMMAND]])
+assert(p.read_line() == "header")
+local bytes = {}
+for i=0,255 do bytes[#bytes+1] = string.char(i) end
+local expected = string.rep(table.concat(bytes), 1024)
+local actual = p.read_all()
+assert(#actual == 262144 and actual == expected)
+assert(p.read_all() == "")
+assert(p.wait() == 45)
+log.info("DM_LUA_LARGE_BINARY_STDOUT_PASS")
+"""
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -157,6 +179,14 @@ def main():
                 or b"WAIT_CHILD_STDERR_ONLY" in run.stdout + run.stderr):
             raise RuntimeError((run.returncode, run.stdout, run.stderr))
         print("DM_LUA_WAIT_THEN_READ_BYTES_PASS: stdin EOF, exit 44, six exact buffered bytes")
+        child.write_text(LARGE_CHILD, encoding="utf-8")
+        script.write_text(LARGE_LUA.replace("PROBE_COMMAND", command, 1), encoding="utf-8")
+        run = subprocess.run([str(binary), "lua", script.name], cwd=project,
+                             env=env, capture_output=True, timeout=15, check=False)
+        if (run.returncode != 0 or b"DM_LUA_LARGE_BINARY_STDOUT_PASS" not in run.stdout
+                or b"LARGE_CHILD_STDERR_ONLY" in run.stdout + run.stderr):
+            raise RuntimeError((run.returncode, run.stdout, run.stderr))
+        print("DM_LUA_LARGE_BINARY_STDOUT_PASS: 262144 exact bytes, EOF, exit 45")
         if os.name == "posix":
             # Replace the test shell so it cannot keep a second stdout writer.
             child.write_text(EARLY_EOF_CHILD, encoding="utf-8")
