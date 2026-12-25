@@ -45,6 +45,8 @@ async function main() {
       // Invalid UTF-8 at the end of a formerly valid file.
       Buffer.concat([good, Buffer.from([0xff])]),
       // Matching checksum cannot make malformed JSON or invalid schema valid.
+      envelope(''),
+      envelope('  \t'),
       envelope('{"tasks":['),
       envelope('{"last_issued_id":1}'),
       envelope('{"tasks":[{"id":"t1","title":"Invalid status","status":"missing"}]}'),

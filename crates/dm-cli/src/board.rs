@@ -58,10 +58,13 @@ impl Board {
     /// Формат файла: первая строка — hex(контрольной суммы), остальное — JSON.
     /// Если хеш не совпадает — ошибка (не криптографическая подпись).
     pub fn load(path: &PathBuf) -> std::io::Result<Self> {
-        if !path.exists() {
-            return Ok(Self::default());
-        }
-        let content = std::fs::read_to_string(path)?;
+        let content = match std::fs::read_to_string(path) {
+            Ok(content) => content,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self::default());
+            }
+            Err(error) => return Err(error),
+        };
         let mut lines = content.lines();
         let stored_hash = lines.next().unwrap_or("");
         let json_part: String = lines.collect::<Vec<_>>().join("\n");
@@ -72,9 +75,6 @@ impl Board {
                 std::io::ErrorKind::InvalidData,
                 "контрольная сумма доски не совпадает",
             ));
-        }
-        if json_part.trim().is_empty() {
-            return Ok(Self::default());
         }
         let mut board: Self = serde_json::from_str(&json_part)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
@@ -539,6 +539,28 @@ mod tests {
         let result = Board::load(&tmp);
         assert!(result.is_err(), "load should fail on tampered hash");
         let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn board_empty_payload_is_not_a_new_board() {
+        let path = std::env::temp_dir().join(format!(
+            "dm-board-empty-payload-{}.json", std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        assert!(Board::load(&path).unwrap().tasks.is_empty());
+        for payload in ["", " ", "  \t"] {
+            let record = format!("{}\n{payload}", sha256_hex(payload));
+            std::fs::write(&path, &record).unwrap();
+            assert_eq!(Board::load(&path).unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+            assert_eq!(
+                board_response("POST", "/api/add/blocked", &path).0,
+                "500 Internal Server Error"
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), record.as_bytes());
+        }
+        Board::default().save(&path).unwrap();
+        assert!(Board::load(&path).unwrap().tasks.is_empty());
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
