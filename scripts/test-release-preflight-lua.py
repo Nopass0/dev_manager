@@ -263,6 +263,43 @@ def check(dm, metadata_only=False, windows_signed=False):
         print("DM_LUA_EXEC_QUOTING_AND_SHELL_SEMANTICS_PASS")
 
         if relative_mode:
+            # The documented example must run through the real CLI, including
+            # from an owned directory with spaces and Cyrillic. Its literal
+            # filenames allow the same invocation on both platform shells.
+            example_root = fixture / "example"
+            example_root.mkdir()
+            scripts = example_root / "scripts"
+            scripts.mkdir()
+            for source in local_scripts.iterdir():
+                shutil.copyfile(source, scripts / source.name)
+            example = example_root / "release_preflight_metadata.lua"
+            source = Path(__file__).resolve().parent.parent / "examples/lua-scripts/release_preflight_metadata.lua"
+            shutil.copyfile(source, example)
+            example_release = example_root / "release.json"
+            example_manifest = example_root / "manifest.json"
+            example_release.write_text(json.dumps({"tag_name": tag, "html_url": f"{origin}/tag/{tag}",
+                "draft": False, "prerelease": False, "assets": all_assets}), encoding="utf-8")
+            example_manifest.write_bytes(unsigned)
+            example_env = dict(environment)
+            example_env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + environment.get("PATH", "")
+            assert Path(shutil.which("python", path=example_env["PATH"])).resolve() == Path(sys.executable).resolve()
+            saved_release, saved_manifest = example_release.read_bytes(), example_manifest.read_bytes()
+            result = subprocess.run([str(dm), "lua", str(example)], cwd=example_root,
+                env=example_env, capture_output=True, text=True, encoding="utf-8", timeout=8)
+            assert result.returncode == 0 and not result.stderr, result
+            reports = [line.removeprefix("RELEASE_PREFLIGHT_RESULT ") for line in result.stdout.splitlines()
+                       if line.startswith("RELEASE_PREFLIGHT_RESULT ")]
+            assert len(reports) == 1 and json.loads(reports[0]) == {"status": "metadata-match-signature-unverified", "install_authorized": False}, result
+            assert example_release.read_bytes() == saved_release and example_manifest.read_bytes() == saved_manifest
+            # A missing local input must not yield successful Lua output.
+            example_manifest.unlink()
+            failed = subprocess.run([str(dm), "lua", str(example)], cwd=example_root,
+                env=example_env, capture_output=True, text=True, encoding="utf-8", timeout=8)
+            assert failed.returncode != 0 and "Offline release preflight failed (exit 2)" in failed.stderr, failed
+            assert example_release.read_bytes() == saved_release and not example_manifest.exists()
+            assert {p.name for p in example_root.iterdir()} == {"scripts", example.name, example_release.name}
+            shutil.rmtree(example_root)
+            print("DM_LUA_DOCUMENTED_METADATA_EXAMPLE_PASS")
             manifest_file.write_bytes(unsigned)
             run(all_assets, True, None, error="release metadata must be a regular file",
                 release_path=home)

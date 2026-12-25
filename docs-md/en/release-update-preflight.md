@@ -26,6 +26,21 @@ A package entry contains `name`, positive byte `size`, and lowercase hex
 checks the downloaded manifest's bytes against saved metadata and compares
 the package record with the release's SHA-256 and size.
 
+## Lua example (metadata only)
+
+From the repository root, check `python --version`, save `release.json`
+and `manifest.json`, replace `1.0.0` with your actual installed stable
+version in the [Lua example](../../examples/lua-scripts/release_preflight_metadata.lua), and run:
+
+```sh
+dm lua examples/lua-scripts/release_preflight_metadata.lua
+```
+
+The `RELEASE_PREFLIGHT_RESULT` line contains the JSON status with `install_authorized: false`.
+A rejected preflight makes the Lua command fail; it never turns rejection
+into a successful installation. Its command is literal, with no fields
+from the saved JSON interpolated into the shell. Nothing is downloaded or installed.
+
 ## Optional signature verification
 
 `metadata-match-signature-unverified` means only that metadata agrees. For

@@ -25,6 +25,22 @@ python scripts/release_update_plan.py --release release.json --manifest manifest
 с сохранёнными метаданными и сравнивает размер и SHA-256 записи пакета
 с данными релиза.
 
+## Пример через Lua (только метаданные)
+
+В корне локальной копии репозитория проверьте `python --version`, сохраните
+`release.json` и `manifest.json`, укажите свою установленную версию в
+[примере Lua](../../examples/lua-scripts/release_preflight_metadata.lua) вместо
+`1.0.0` и выполните:
+
+```sh
+dm lua examples/lua-scripts/release_preflight_metadata.lua
+```
+
+Строка `RELEASE_PREFLIGHT_RESULT` содержит JSON со статусом и `install_authorized: false`. Ошибка
+предварительной проверки останавливает Lua-скрипт с ненулевым кодом; он не
+превращает отказ в успешную установку. Команда фиксирована, значения из
+сохранённых JSON не передаются оболочке. Ничего не скачивается и не устанавливается.
+
 ## Необязательная проверка подписи
 
 `metadata-match-signature-unverified` означает только совпадение метаданных.
