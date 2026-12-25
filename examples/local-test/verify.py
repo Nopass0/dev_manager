@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import sys
 
 
 def main():
@@ -64,6 +65,8 @@ def main():
             )
     print("Verified local-test example: LF/CRLF, service cwd, rejected bad fixture, "
           "failure overlay, DM_ENV and CLI precedence, stdout/stderr, nonzero status")
+    subprocess.run([sys.executable, "-B", str(source / "verify_lua.py"), str(binary)],
+                   cwd=source, check=True, timeout=90)
 
 
 if __name__ == "__main__":

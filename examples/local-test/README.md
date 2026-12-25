@@ -39,3 +39,18 @@ change your shell environment.
 Проверка передаёт `DM_ENV=failure` только дочернему процессу и
 подтверждает, что `dm --env success test probe` имеет приоритет.
 Переменные в вашей оболочке не меняются.
+
+### Offline Lua regression / Локальная проверка Lua
+
+`python examples/local-test/verify_lua.py target/debug/dm` (Windows: `target/debug/dm.exe`)
+checks real `dm lua --dry-run` syntax without executing the file, invalid syntax,
+relative paths in a Unicode temporary directory, a fixture environment value,
+exact UTF-8/CRLF file bytes, and explicit Lua failure with nonzero exit/stderr.
+The regular `verify.py` runs this check too. It never contacts a server or changes
+an existing project; all fixture writes are temporary. Script argument forwarding
+and runtime timeouts are not tested by this example.
+
+Проверка выполняет настоящий Lua CLI в изолированной папке: синтаксис без
+исполнения, неверный синтаксис, относительные пути, переменную окружения,
+точные байты UTF-8/CRLF и ненулевой статус при ошибке. Сетевых запросов нет;
+передача аргументов и тайм-аут исполнения не проверяются.

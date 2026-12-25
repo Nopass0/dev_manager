@@ -189,4 +189,4 @@ subsystems, 52 unit tests (`cargo test --workspace`).
 
 [MIT](./LICENSE)
 
-[Offline local-test example](./examples/local-test/): verify a service working directory and an intentionally failing profile without external dependencies.
+[Offline local-test example](./examples/local-test/): verify a service working directory, an intentionally failing profile, and local Lua syntax/byte behavior without external dependencies.
