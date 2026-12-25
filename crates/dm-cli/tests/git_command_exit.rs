@@ -365,3 +365,66 @@ fn branch_reports_missing_configured_repo_without_touching_its_parent() {
     assert!(f.git(&second, &["status", "--porcelain"]).is_empty());
     assert_eq!(mixed.status.code(), Some(1), "{mixed:?}");
 }
+
+#[test]
+fn clean_stash_and_invalid_branch_preserve_both_repos() {
+    let f = Fixture::new();
+    let first = f.0.join("first");
+    let second = f.0.join("second");
+    for repo in [&first, &second] {
+        fs::write(repo.join("tracked.txt"), b"stable\0\r\n").unwrap();
+        f.git(repo, &["add", "--", "tracked.txt"]);
+        f.git(
+            repo,
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "-m",
+                "tracked fixture",
+            ],
+        );
+    }
+    let snapshot = || {
+        [&first, &second].map(|repo| {
+            (
+                f.git(repo, &["rev-parse", "HEAD"]),
+                f.git(repo, &["branch", "--show-current"]),
+                f.git(repo, &["status", "--porcelain"]),
+                f.git(repo, &["stash", "list"]),
+                f.git(repo, &["show-ref"]),
+                fs::read(repo.join("tracked.txt")).unwrap(),
+            )
+        })
+    };
+    let before = snapshot();
+    let config = fs::read(f.0.join("dm.yaml")).unwrap();
+    let invoke = |args: &[&str]| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_dm"));
+        f.env(&mut cmd);
+        cmd.current_dir(&f.0)
+            .env("NO_COLOR", "1")
+            .args(args)
+            .output()
+            .expect("run actual dm")
+    };
+    let clean = invoke(&["git", "stash"]);
+    assert_eq!(clean.status.code(), Some(0), "{clean:?}");
+    assert!(String::from_utf8_lossy(&clean.stdout).contains("2/2"));
+    assert_eq!(snapshot(), before);
+
+    let invalid = invoke(&["git", "branch", "invalid..name"]);
+    let stdout = String::from_utf8_lossy(&invalid.stdout);
+    assert!(
+        stdout.contains("0/2") && stdout.matches('✗').count() == 2,
+        "{invalid:?}"
+    );
+    assert_eq!(snapshot(), before);
+    assert_eq!(fs::read(f.0.join("dm.yaml")).unwrap(), config);
+    assert_eq!(invalid.status.code(), Some(1), "{invalid:?}");
+}
