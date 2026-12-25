@@ -753,6 +753,24 @@ async def check_source_count_boundary(binary: Path, root: Path, env: dict[str, s
                 assert isinstance(nxt, int) and nxt > offset
                 offset = nxt
             assert enumerated == names[:64] and names[64] not in enumerated
+            # Clients may resume from any source offset, not only from a
+            # cursor that the server returned previously. Check every
+            # overlapping page and its exact bounded next offset twice.
+            for start in range(65):
+                expected_page = {
+                    "ids": names[start:min(start + 4, 64)],
+                    "nextOffset": start + 4 if start + 4 < 64 else None,
+                }
+                first = await session.call_tool("project.info", {"sourceOffset": start})
+                second = await session.call_tool("project.info", {"sourceOffset": start})
+                for page_answer in (first, second):
+                    assert not page_answer.isError
+                    actual = page_answer.structuredContent
+                    assert actual["sourcePage"] == expected_page
+                    assert actual["sourceCount"] == 64
+                    assert json.loads(page_answer.content[0].text) == actual
+                    Draft202012Validator(schema).validate(actual)
+                assert first.structuredContent == second.structuredContent
             end = await session.call_tool("project.info", {"sourceOffset": 64})
             assert not end.isError and end.structuredContent["sourcePage"] == {
                 "ids": [], "nextOffset": None,
