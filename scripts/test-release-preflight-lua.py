@@ -148,6 +148,45 @@ def check(dm, metadata_only=False, windows_signed=False):
         assert len(respaced) == len(unsigned) and json.loads(respaced) == json.loads(unsigned)
         manifest_file.write_bytes(respaced)
         run(all_assets, True, None, error="manifest file does not match release asset metadata")
+        # Both exact local byte ceilings are accepted. The one-byte-over
+        # controls and 65th asset are rejected before any install authorization.
+        manifest_file.write_bytes(unsigned)
+        unrelated = [asset(f"ignored-{index}.txt", b"x") for index in range(61)]
+        run([*all_assets, *unrelated], True, "metadata-match-signature-unverified")
+        run([*all_assets, *unrelated, asset("ignored-last.txt", b"x")], True, None,
+            error="expected a bounded release asset list",
+            manifest_path=fixture / "не читаемый манифест.json")
+        padded_manifest = unsigned + b" " * (planner.MANIFEST_LIMIT - len(unsigned))
+        assert len(padded_manifest) == planner.MANIFEST_LIMIT
+        bounded_assets = [asset(planner.MANIFEST, padded_manifest), signature_record, archive_record]
+        manifest_file.write_bytes(padded_manifest)
+        run(bounded_assets, True, "metadata-match-signature-unverified")
+        manifest_file.write_bytes(padded_manifest + b" ")
+        run(bounded_assets, True, None, error="metadata exceeds size limit")
+        run([asset(planner.MANIFEST, padded_manifest + b" "), signature_record, archive_record],
+            True, None, error="release asset metadata is inconsistent")
+        manifest_file.write_bytes(unsigned)
+
+        release_limit_file = fixture / "граница метаданных.json"
+        release_exact = json.dumps({
+            "tag_name": tag, "html_url": f"{origin}/tag/{tag}",
+            "draft": False, "prerelease": False, "assets": all_assets,
+        }).encode()
+        release_exact += b" " * (planner.METADATA_LIMIT - len(release_exact))
+        assert len(release_exact) == planner.METADATA_LIMIT
+        try:
+            release_limit_file.write_bytes(release_exact)
+            run(all_assets, True, "metadata-match-signature-unverified",
+                release_path=release_limit_file)
+            assert release_limit_file.read_bytes() == release_exact
+            release_limit_file.write_bytes(release_exact + b" ")
+            run(all_assets, True, None, error="metadata exceeds size limit",
+                release_path=release_limit_file)
+            assert release_limit_file.read_bytes() == release_exact + b" "
+        finally:
+            release_limit_file.unlink()
+        assert manifest_file.read_bytes() == unsigned
+        print("DM_LUA_PREFLIGHT_EXACT_METADATA_LIMITS_PASS")
         # Direct native Lua shell contract: a quoted executable, Unicode
         # path + argument with spaces, exact separated streams and exit code.
         def check_shell_command(command, stdout, stderr):
