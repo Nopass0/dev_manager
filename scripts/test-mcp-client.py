@@ -612,6 +612,7 @@ async def check(binary: Path) -> None:
                 ]}
                 assert "code.read" not in {tool.name for tool in (await session.list_tools()).tools}
         assert source.read_bytes() == expected and long_source.read_bytes() == source_fixture
+        await check_empty_startup_scope(binary, Path(temp), env)
         await check_independent_snapshots(binary, Path(temp), env)
         await check_search_limit_boundary(binary, Path(temp), env)
         await check_source_count_boundary(binary, Path(temp), env)
@@ -626,6 +627,42 @@ async def check(binary: Path) -> None:
         await check_source_id_byte_boundary(binary, Path(temp), env)
         await check_project_name_scalar_boundary(binary, Path(temp), env)
         print("DM_MCP_OFFICIAL_CLIENT_PASS")
+
+
+async def check_empty_startup_scope(binary: Path, root: Path, env: dict[str, str]) -> None:
+    """A populated workspace with no --source arguments stays an empty snapshot."""
+    workspace = root / "empty selection"
+    workspace.mkdir()
+    fixture = workspace / "sample.rs"
+    data = b"ordinary visible example\r\n"
+    fixture.write_bytes(data)
+    params = StdioServerParameters(
+        command=str(binary),
+        args=["mcp", "serve", "--workspace", str(workspace)],
+        env=env,
+    )
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            await validate_project_info(session, workspace, 0)
+            tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+            assert set(tools) == {"project.info", "code.search"}
+            info = await session.call_tool("project.info", {"sourceOffset": 0})
+            assert not info.isError
+            assert info.structuredContent["sourcePage"] == {"ids": [], "nextOffset": None}
+            assert json.loads(info.content[0].text) == info.structuredContent
+            Draft202012Validator(tools["project.info"].outputSchema).validate(info.structuredContent)
+            search = await session.call_tool("code.search", {"query": "ordinary"})
+            assert not search.isError
+            assert search.structuredContent == {"matches": [], "truncated": False}
+            assert json.loads(search.content[0].text) == search.structuredContent
+            Draft202012Validator(tools["code.search"].outputSchema).validate(search.structuredContent)
+            beyond = await session.call_tool("project.info", {"sourceOffset": 1})
+            assert beyond.isError
+            recovered = await session.call_tool("project.info", {"sourceOffset": 0})
+            assert not recovered.isError and recovered.structuredContent == info.structuredContent
+    assert fixture.read_bytes() == data
+    print("DM_MCP_EMPTY_STARTUP_SCOPE_PASS")
 
 
 async def check_independent_snapshots(binary: Path, root: Path, env: dict[str, str]) -> None:
