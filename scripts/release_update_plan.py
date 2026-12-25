@@ -3,9 +3,13 @@
 import argparse
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
+import stat
+import zipfile
+import zlib
 from pathlib import Path
 
 import release_manifest_signature as signatures
@@ -85,8 +89,47 @@ def checked_asset(assets, name, tag, max_size):
     return asset
 
 
-def verify_package_bytes(path, expected_size, expected_digest):
+def verify_windows_zip_layout(snapshot):
+    """Inspect the authenticated bounded byte snapshot, never extract or execute."""
+    try:
+        snapshot.seek(0)
+        with zipfile.ZipFile(snapshot) as archive:
+            entries = archive.infolist()
+            if len(entries) != 1:
+                raise ValueError("expected exactly one root dm.exe package entry")
+            entry = entries[0]
+            if (entry.filename != "dm.exe" or entry.orig_filename != "dm.exe"
+                    or entry.is_dir() or entry.external_attr & 0x10
+                    or (entry.create_system == 3 and stat.S_IFMT(entry.external_attr >> 16)
+                        not in (0, stat.S_IFREG))):
+                raise ValueError("expected exactly one root dm.exe package entry")
+            if (entry.flag_bits & 1 or entry.compress_type not in
+                    (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)):
+                raise ValueError("unsupported package ZIP entry")
+            if not 0 < entry.file_size <= PACKAGE_LIMIT:
+                raise ValueError("package executable size exceeds layout limit")
+            # Verify the complete entry and CRC without allocating its payload,
+            # writing an output file, or making an executable available.
+            with archive.open(entry) as executable:
+                remaining = entry.file_size
+                while remaining:
+                    chunk = executable.read(min(remaining, 1024 * 1024))
+                    if not chunk:
+                        raise ValueError("package ZIP entry size mismatch")
+                    remaining -= len(chunk)
+                if executable.read(1):
+                    raise ValueError("package ZIP entry size mismatch")
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, zlib.error) as error:
+        raise ValueError("invalid package ZIP structure") from error
+
+
+def verify_package_bytes(path, expected_size, expected_digest, *, inspect_layout=False):
     """Check only the bytes of a caller-supplied regular file after authentication."""
+    if type(expected_size) is not int or not 0 < expected_size <= PACKAGE_LIMIT:
+        raise ValueError("package size exceeds verification limit")
+    # Optional layout inspection uses this same verified immutable byte
+    # snapshot, rather than reopening a path that might now name other bytes.
+    snapshot = io.BytesIO() if inspect_layout else None
     with open_regular(path, "package") as stream:
         if os.fstat(stream.fileno()).st_size != expected_size:
             raise ValueError("package size does not match signed manifest")
@@ -97,14 +140,21 @@ def verify_package_bytes(path, expected_size, expected_digest):
             if not chunk:
                 raise ValueError("package size does not match signed manifest")
             digest.update(chunk)
+            if snapshot is not None:
+                snapshot.write(chunk)
             remaining -= len(chunk)
         if stream.read(1):
             raise ValueError("package size does not match signed manifest")
         if not hmac.compare_digest(digest.hexdigest(), expected_digest):
             raise ValueError("package SHA-256 does not match signed manifest")
+    if snapshot is not None:
+        verify_windows_zip_layout(snapshot)
 
 
-def plan(release, manifest_file, current, target, signature_inputs=None, *, package_file=None):
+def plan(release, manifest_file, current, target, signature_inputs=None, *,
+         package_file=None, inspect_layout=False):
+    if inspect_layout and package_file is None:
+        raise ValueError("package layout inspection requires a local package")
     if package_file is not None and signature_inputs is None:
         raise ValueError("package verification requires authenticated manifest inputs")
     installed = version(current)
@@ -164,7 +214,9 @@ def plan(release, manifest_file, current, target, signature_inputs=None, *, pack
     key = signatures.read_exact(key_path, signatures.KEY_BYTES, "public key")
     signatures.verify(raw, signature, key, fingerprint)
     if package_file is not None:
-        verify_package_bytes(package_file, entry["size"], digest)
+        verify_package_bytes(package_file, entry["size"], digest, inspect_layout=inspect_layout)
+        if inspect_layout:
+            return "signed-manifest-package-layout-verified"
         return "signed-manifest-package-bytes-verified"
     return "metadata-match-signature-verified"
 
@@ -179,6 +231,8 @@ def main():
     parser.add_argument("--public-key", type=Path, help="out-of-band DER Ed25519 public key")
     parser.add_argument("--public-key-sha256", help="independently trusted SHA-256 of the DER key")
     parser.add_argument("--package", type=Path, help="saved regular file; requires signature verification")
+    parser.add_argument("--inspect-package-layout", action="store_true",
+                        help="verify only the single-entry Windows ZIP layout; never extract")
     args = parser.parse_args()
     signature_inputs = (args.signature, args.public_key, args.public_key_sha256)
     if any(value is not None for value in signature_inputs):
@@ -189,10 +243,12 @@ def main():
         signature_inputs = None
     if args.package is not None and signature_inputs is None:
         parser.error("--package requires authenticated manifest inputs")
+    if args.inspect_package_layout and args.package is None:
+        parser.error("--inspect-package-layout requires --package")
     try:
         release = read_json(args.release, METADATA_LIMIT)
         status = plan(release, args.manifest, args.current, args.target, signature_inputs,
-                      package_file=args.package)
+                      package_file=args.package, inspect_layout=args.inspect_package_layout)
     except (OSError, ValueError, RecursionError) as error:
         parser.exit(2, f"release preflight rejected: {error}\n")
     print(json.dumps({"status": status, "install_authorized": False}, separators=(",", ":")))

@@ -2,10 +2,12 @@
 
 import copy
 import hashlib
+import io
 import json
 import subprocess
 import sys
 import tempfile
+import zipfile
 import unittest
 from pathlib import Path
 
@@ -114,6 +116,44 @@ class Preflight(unittest.TestCase):
                 self.bind_manifest()
                 self.plan()
 
+
+    def test_authenticated_zip_inspection_accepts_only_expected_layout(self):
+        def snapshot(entries, compression=zipfile.ZIP_STORED):
+            output = io.BytesIO()
+            with zipfile.ZipFile(output, "w", compression=compression) as archive:
+                for name, data in entries:
+                    archive.writestr(name, data)
+            return output
+
+        for method in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            source = snapshot([("dm.exe", b"synthetic data only")], method)
+            original = source.getvalue()
+            planner.verify_windows_zip_layout(source)
+            self.assertEqual(source.getvalue(), original)
+        for entries in ([], [("readme.txt", b"data")], [("folder/dm.exe", b"data")],
+                        [("dm.exe", b"data"), ("notes.txt", b"data")]):
+            with self.subTest(entries=entries), self.assertRaisesRegex(
+                    ValueError, "expected exactly one root dm.exe package entry"):
+                planner.verify_windows_zip_layout(snapshot(entries))
+        with self.assertRaisesRegex(ValueError, "package executable size"):
+            planner.verify_windows_zip_layout(snapshot([("dm.exe", b"")]))
+        with self.assertRaisesRegex(ValueError, "invalid package ZIP structure"):
+            planner.verify_windows_zip_layout(io.BytesIO(b"not an archive"))
+
+    def test_package_layout_uses_the_authenticated_snapshot(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("dm.exe", b"not executed")
+        original = buffer.getvalue()
+        package = self.manifest.with_name("fixture.zip")
+        package.write_bytes(original)
+        expected_digest = hashlib.sha256(original).hexdigest()
+        planner.verify_package_bytes(package, len(original), expected_digest, inspect_layout=True)
+        self.assertEqual(package.read_bytes(), original)
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            planner.verify_package_bytes(package, len(original), "0" * 64, inspect_layout=True)
+        with self.assertRaisesRegex(ValueError, "requires a local package"):
+            planner.plan(self.release, self.manifest, "1.9.99", TARGET, inspect_layout=True)
 
     def test_manifest_bytes_must_match_saved_release(self):
         self.manifest.write_bytes(self.manifest.read_bytes() + b" ")

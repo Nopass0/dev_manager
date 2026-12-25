@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import shlex
@@ -9,6 +10,7 @@ import shutil
 import subprocess
 import stat
 import sys
+import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -23,7 +25,10 @@ def check(dm, metadata_only=False, windows_signed=False):
     version = "1.10.0"
     tag = "v" + version
     origin = f"https://github.com/{planner.REPOSITORY}/releases"
-    package = b"ordinary data, never executed"
+    payload = io.BytesIO()
+    with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive_file:
+        archive_file.writestr("dm.exe", b"ordinary fixture data, never executed")
+    package = payload.getvalue()
     unsigned = json.dumps({"schema": 1, "version": version, "packages": {
         target: {"name": archive, "size": len(package),
                  "sha256": hashlib.sha256(package).hexdigest()},
@@ -422,6 +427,10 @@ def check(dm, metadata_only=False, windows_signed=False):
         run(authenticated_assets, True, "signed-manifest-package-bytes-verified",
             extra=(*flags, "--package", package_file))
         assert package_file.read_bytes() == package
+        run(authenticated_assets, True, "signed-manifest-package-layout-verified",
+            extra=(*flags, "--package", package_file, "--inspect-package-layout"))
+        assert package_file.read_bytes() == package
+        print("DM_LUA_SIGNED_PACKAGE_LAYOUT_PASS")
         # A release asset digest checks storage integrity, not authenticity.
         # Bind the altered manifest/signature to otherwise matching synthetic
         # metadata and ensure the pinned key still rejects them before any
@@ -455,6 +464,10 @@ def check(dm, metadata_only=False, windows_signed=False):
         run(authenticated_assets, True, None,
             error="package SHA-256 does not match signed manifest",
             extra=(*flags, "--package", package_file))
+        assert package_file.read_bytes() == damaged
+        run(authenticated_assets, True, None,
+            error="package SHA-256 does not match signed manifest",
+            extra=(*flags, "--package", package_file, "--inspect-package-layout"))
         assert package_file.read_bytes() == damaged
         # Size mismatch is distinct from a same-length digest mismatch.
         # Neither an interrupted (short) save nor a trailing newline may

@@ -53,9 +53,23 @@ After providing the signature and trusted key above, add
 Only after the manifest is authenticated, the script streams the file and
 checks its exact size and SHA-256 against the signed record. A mismatch exits 2.
 When both checks pass the status is `signed-manifest-package-bytes-verified`;
-`install_authorized` remains `false`. The check does not inspect ZIP entries,
-unpack, download, execute, install, roll back, change PATH, or publish.
+`install_authorized` remains `false`. By default the check does not inspect ZIP
+entries. It never unpacks, downloads, executes, installs, rolls back, changes
+PATH, or publishes.
 The updater remains off. With complete verification flags, an equal or older version, an unsupported target, or a draft release returns its skip status before reading the saved manifest, key, signature, or local package.
+
+For the optional Windows package layout check, add
+`--inspect-package-layout` alongside `--package`. It is only available after
+manifest authentication and the package size/hash check. It inspects the
+same verified in-memory byte snapshot (bounded to 128 MiB), not a reopened
+path. The archive must contain exactly one nonempty regular root entry named
+`dm.exe`, using stored or deflate compression; its uncompressed size is
+bounded to 128 MiB and its complete stream is read to confirm the declared
+length and ZIP CRC. No entry is extracted or executed. Success returns
+`signed-manifest-package-layout-verified` with `install_authorized: false`.
+This confirms archive layout, not PE validity, publisher identity beyond
+the supplied pin, install permissions, rollback, or an updater release.
+
 
 To check both stages with disposable test keys:
 `python -B -m unittest discover -s scripts -p 'test_release_*.py'`.
@@ -86,3 +100,7 @@ The signed native Lua fixture also rejects identical duplicate release assets an
 The native Lua metadata fixture also confirms the exact limits: 64 release assets, a 16 KiB manifest, and 256 KiB of saved release JSON are accepted when otherwise valid. A 65th asset and one byte beyond each file limit are rejected without reading an unselected manifest or granting installation authority. The positive cases still return `install_authorized: false`; input bytes remain unchanged.
 
 The native Lua fixture additionally checks twelve stable-version boundary decisions: numeric ordering with a maximum u64 patch component, equal or newer installed versions, noncanonical spelling, and overflow in each version component. Skipped or rejected comparisons leave the unused local manifest absent. Successful preflight decisions are still offline and never authorize installation.
+
+The native signed Lua fixture checks the optional layout using synthetic
+data under the expected ZIP entry, then verifies that changed package bytes
+are rejected before layout inspection. It never creates or runs a binary.
