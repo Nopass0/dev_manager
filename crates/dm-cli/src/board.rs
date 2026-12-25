@@ -544,14 +544,18 @@ mod tests {
     #[test]
     fn board_empty_payload_is_not_a_new_board() {
         let path = std::env::temp_dir().join(format!(
-            "dm-board-empty-payload-{}.json", std::process::id()
+            "dm-board-empty-payload-{}.json",
+            std::process::id()
         ));
         let _ = std::fs::remove_file(&path);
         assert!(Board::load(&path).unwrap().tasks.is_empty());
         for payload in ["", " ", "  \t"] {
             let record = format!("{}\n{payload}", sha256_hex(payload));
             std::fs::write(&path, &record).unwrap();
-            assert_eq!(Board::load(&path).unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+            assert_eq!(
+                Board::load(&path).unwrap_err().kind(),
+                std::io::ErrorKind::InvalidData
+            );
             assert_eq!(
                 board_response("POST", "/api/add/blocked", &path).0,
                 "500 Internal Server Error"
