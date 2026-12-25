@@ -8,6 +8,7 @@ from contextlib import AsyncExitStack
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -20,9 +21,26 @@ from mcp.client.stdio import stdio_client
 
 def skill_requests() -> list[dict]:
     """Read the published JSON examples as data, never execute Markdown instructions."""
-    skill = Path(__file__).resolve().parents[1] / "skills/dev-manager/SKILL.md"
-    matches = [part for part in skill.read_text(encoding="utf-8").split(chr(96)) if part.startswith("{") and part.endswith("}")]
-    requests = [json.loads(raw) for raw in matches]
+    repository = Path(__file__).resolve().parents[1]
+    subprocess.run([sys.executable, "-B", str(repository / "scripts/sync-mcp-skill.py"),
+                    "--check"], check=True, timeout=15)
+    with TemporaryDirectory(prefix="dm-mcp standalone skill ") as temp:
+        # Only this folder is copied. Relative links must remain within it,
+        # not fall back to the original checkout or a sibling project.
+        root = Path(temp) / "isolated project" / ".agents/skills/dev-manager"
+        shutil.copytree(repository / "skills/dev-manager", root)
+        for markdown in root.rglob("*.md"):
+            for link in re.findall(r"\]\(([^)]+)\)", markdown.read_text(encoding="utf-8")):
+                if link.startswith(("https://", "http://", "#")):
+                    continue
+                destination = (markdown.parent / link.split("#", 1)[0]).resolve()
+                assert destination.is_relative_to(root.resolve()), (markdown, link)
+                assert destination.is_file(), (markdown, link)
+        skill = root / "SKILL.md"
+        matches = [part for part in skill.read_text(encoding="utf-8").split(chr(96))
+                   if part.startswith("{") and part.endswith("}")]
+        requests = [json.loads(raw) for raw in matches]
+        print("DM_MCP_ISOLATED_SKILL_LINKS_PASS")
     assert len(requests) == 4 and requests[0] == {}
     return requests
 
@@ -59,7 +77,7 @@ async def validate_project_info(session: ClientSession, workspace: Path, count: 
 
 
 async def check_documented_cli(binary: Path) -> None:
-    example = Path(__file__).resolve().parents[1] / "examples/mcp-read-only"
+    example = Path(__file__).resolve().parents[1] / "skills/dev-manager/references/starter"
     config = json.loads((example / "client.example.json").read_text(encoding="utf-8"))
     assert config["command"] == "dm"
     with TemporaryDirectory(prefix="dm-mcp-documented-") as temp:

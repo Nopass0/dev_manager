@@ -110,3 +110,15 @@ The `code.search` output schema lists only metadata: up to 100 `path` / `line` /
 The official-client test covers exactly 64 explicit sources. A 65th source is rejected before the session starts; only selected files appear in search.
 
 The workspace display name is bounded to 128 Unicode scalar values, not 128 UTF-8 bytes, and a 129-scalar directory name is rejected before a session opens. The official client checks the exact name in both JSON representations and the output schema, with read-only search and unchanged fixture bytes.
+
+### Copy the standalone skill
+
+Copy the entire [`skills/dev-manager`](../skills/dev-manager/SKILL.md) directory,
+not only `SKILL.md`, into the chosen project's `.agents/skills/dev-manager`.
+The bundled reference chapters and synthetic starter are generated from this
+repository's canonical docs and examples. To try the bundled example, copy
+`references/starter` to an ordinary disposable project before connecting.
+After editing the canonical sources, run
+`python scripts/sync-mcp-skill.py`; the smoke test checks synchronization and
+local links from an isolated copy. Copying the skill does not install or start
+`dm`, grant additional permissions, or verify Codex discovery in a live session.

@@ -57,7 +57,9 @@ just to complete a search.
 - If the project changes, restart with the same approved inputs before
   verifying new coordinates. A live process serves the snapshot from startup.
 
-Worked example and checks: [local agent workflow](../../docs/agent-local-workflow.md).
-Tool schemas and prerequisites: [English](../../docs/mcp.en.md) /
-[русский](../../docs/mcp.md). Update this skill and the smoke tests together
-when tool names, permissions or parameters change.
+Worked example and checks: [local agent workflow](references/agent-local-workflow.md).
+Tool schemas and prerequisites: [English](references/mcp.en.md) /
+[русский](references/mcp.md). Update this skill and the smoke tests together
+when tool names, permissions or parameters change. In a standalone copy, keep
+the entire `dev-manager/` directory (including `references/`) together. This
+does not install or start the server.
