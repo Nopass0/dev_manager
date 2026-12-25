@@ -191,6 +191,8 @@ subsystems, 52 unit tests (`cargo test --workspace`).
 
 The board follows reduced motion immediately without clearing a move already selected in the open dialog. Escape closes the dialog, returns focus and does not save the selected position.
 
+When the board refreshes, unchanged card rows with the same movement actions stay in place. Open Details and the saved order are preserved.
+
 Deleted Kanban card IDs are not reused, so stale browser tabs cannot move newly created cards by an old ID. When the 64-bit ID counter is exhausted, adding another card is refused even after deleting the last card and restarting.
 
 If the board file is damaged (checksum mismatch, invalid UTF-8 or missing/invalid JSON), reads and mutations fail without replacing it with an empty board. After restoring a valid backup, retry the action explicitly.

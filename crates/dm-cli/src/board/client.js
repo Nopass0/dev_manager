@@ -12,6 +12,7 @@ const jumpResults = document.getElementById('board-jump-results');
 const jumpLastResult = document.getElementById('board-jump-last-result');
 const cardRows = new Map();
 const columnSnapshots = new Map();
+let cardTitleSequence = 0;
 const addForm = document.getElementById('board-add');
 const addInput = document.getElementById('nt');
 const addButton = document.getElementById('board-add-submit');
@@ -176,10 +177,22 @@ function render() {
     .map(({card}) => card.dataset.id)));
   for (const {column, status, items, snapshot} of changes) {
     const list = document.getElementById(status);
-    const fragment = document.createDocumentFragment();
     const rows = [];
+    const previousById = new Map((cardRows.get(column) || []).map(row => [row.card.dataset.id, row]));
     cardRows.set(column, rows);
     items.forEach((task, index) => {
+      // Retain a row only when its rendered data, button presence and
+      // captured movement anchors are unchanged. The label ID belongs to
+      // the node, not its position. Rebuilt rows get fresh action closures.
+      const signature = JSON.stringify([
+        task, items[index - 1]?.id, items[index + 1]?.id, items[index + 2]?.id,
+      ]);
+      const previous = previousById.get(task.id);
+      if (previous?.signature === signature && previous.card !== dragged &&
+          previous.card !== touchDrag?.card && !previous.card.classList.contains('drop-before')) {
+        rows.push(previous);
+        return;
+      }
       const card = document.createElement('article');
       card.className = 'card';
       card.dataset.id = task.id;
@@ -188,7 +201,7 @@ function render() {
 
       const title = document.createElement('div');
       title.className = 'title';
-      title.id = `board-card-title-${status}-${index}`;
+      title.id = `board-card-title-${++cardTitleSequence}`;
       title.textContent = task.title;
       card.setAttribute('aria-labelledby', title.id);
       const actions = document.createElement('div');
@@ -221,9 +234,9 @@ function render() {
         details.open = expanded.has(task.id);
         card.append(details);
       }
-      fragment.append(card);
       rows.push({
         card,
+        signature,
         title: filterKey(task.title),
         description: filterKey(task.description || ''),
         priority: task.priority ?? 0,
@@ -252,7 +265,18 @@ function render() {
         clearMarker();
       });
     });
-    list.replaceChildren(fragment);
+    // Remove only obsolete DOM rows. Insert new or moved rows in order,
+    // leaving already-correct nodes attached (and their focus/disclosure
+    // state untouched). The list contains only card elements.
+    const retained = new Set(rows.map(row => row.card));
+    for (const previous of previousById.values()) {
+      if (!retained.has(previous.card)) previous.card.remove();
+    }
+    let cursor = list.firstChild;
+    for (const {card} of rows) {
+      if (card === cursor) cursor = cursor.nextSibling;
+      else list.insertBefore(card, cursor);
+    }
     columnSnapshots.set(column, snapshot);
   }
 }

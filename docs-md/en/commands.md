@@ -152,6 +152,8 @@ Search matches card titles, descriptions and labels case-insensitively and shows
 For a 1,000-card stress check, start a fresh empty board and set `DM_BOARD_SEARCH_SIZE=1000` before running the script again. It reports median and maximum search handler and DOM time, not frame rate.
 
 
+When the board refreshes, card DOM nodes remain attached only when their content and movement positions are unchanged. Other cards are rebuilt with current actions. Check retained Details, unique accessible labels and exact saved order after two moves and reload: `DM_BINARY=./target/debug/dm node scripts/test-kanban-row-reuse.cjs`.
+
 ![Real Chromium screenshot: two filtered results out of 104 cards at 390 px](../../assets/kanban-search-mobile.webp)
 
 Browser check: run `dm board 19117` in a new empty temporary directory. With Playwright and Chromium installed, run `node scripts/test-kanban-browser.cjs` from the repository. Run `node scripts/test-kanban-touch.cjs` against a separate empty board for real touch events. For the keyboard dialog, start `dm board 19119` in another empty directory and run `node scripts/test-kanban-move-dialog.cjs`. All three checks create their own cards and refuse a nonempty board. Switching back to the current column in the keyboard dialog restores the original position and sends no write.
