@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import shutil
+import tomllib
 
 
 # Expected service metadata is independent of the generated dm.yaml.
@@ -28,6 +30,42 @@ TEMPLATES = {
 def snapshot(directory):
     return {str(path.relative_to(directory)): path.read_bytes()
             for path in directory.rglob("*") if path.is_file()}
+
+
+def verify_rust_library(project, initial, root, env, service):
+    """Compile and test only the dependency-free generated Rust library."""
+    manifest = tomllib.loads(initial["Cargo.toml"].decode("utf-8"))
+    assert manifest["package"]["name"] == service
+    assert manifest["package"]["edition"] == "2024"
+    assert manifest["lib"] == {"name": service, "path": "src/lib.rs"}
+    assert manifest["dependencies"] == {}, "Rust library is no longer dependency-free"
+    assert "Cargo.lock" not in initial
+    cargo = shutil.which("cargo", path=env.get("PATH"))
+    assert cargo, "Rust scaffolding test requires the installed Cargo toolchain"
+    cargo_home = root / "isolated-cargo"
+    target_dir = root / "Rust artifacts тест"
+    cargo_home.mkdir()
+    cargo_env = {**env, "CARGO_HOME": str(cargo_home),
+                 "CARGO_TARGET_DIR": str(target_dir), "CARGO_NET_OFFLINE": "true"}
+    # CI uses rustup's already-installed toolchain. Isolate the Cargo cache
+    # without making a fresh Rust installation when HOME points at a fixture.
+    rustup_home = os.environ.get("RUSTUP_HOME", str(Path.home() / ".rustup"))
+    if Path(rustup_home).is_dir():
+        cargo_env["RUSTUP_HOME"] = rustup_home
+    for args in (("check", "--offline"), ("test", "--offline", "--locked")):
+        result = subprocess.run([cargo, *args], cwd=project, env=cargo_env,
+                                capture_output=True, timeout=120)
+        if result.returncode != 0:
+            raise RuntimeError(f"cargo {args}: {result.returncode}: "
+                               f"{result.stdout!r} {result.stderr!r}")
+        if args[0] == "test":
+            assert b"test tests::test_add ... ok" in result.stdout, result.stdout
+    result_files = snapshot(project)
+    lock = tomllib.loads(result_files.pop("Cargo.lock").decode("utf-8"))
+    assert lock["package"] == [{"name": service, "version": "0.1.0"}], lock
+    assert result_files == initial, "Cargo changed generated source or configuration"
+    assert target_dir.is_dir(), "Cargo did not create isolated build artifacts"
+    print("DM_RUST_LIBRARY_OFFLINE_BUILD_TEST_PASS")
 
 
 def main():
@@ -75,6 +113,8 @@ def main():
             assert f"{service} [{language}] → {command}" in planned, planned
             assert "(--dry-run)" in planned and "процессы не запускаются" in planned, planned
             assert snapshot(project) == initial, f"read/dry-run changed {name}"
+            if name == "rust-lib":
+                verify_rust_library(project, initial, root, env, service)
             print(f"DM_TEMPLATE_SCAFFOLD_PASS {name}")
         print(f"DM_TEMPLATE_SCAFFOLDS_PASS count={len(TEMPLATES)}")
 

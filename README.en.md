@@ -144,7 +144,7 @@ Details — in [docs/en/commands.md](./docs/en/commands.md).
 
 ---
 
-Check all 12 built-in scaffolds offline: `python scripts/test-template-scaffolds.py target/debug/dm` (Windows: `target/debug/dm.exe`). It creates temporary projects, validates the generated configuration and dry-run plan, and never builds or launches the generated applications.
+Check all 12 built-in scaffolds offline: `python scripts/test-template-scaffolds.py target/debug/dm` (Windows: `target/debug/dm.exe`). It creates temporary projects, validates the generated configuration and dry-run plan, and then runs `cargo check --offline` and `cargo test --offline --locked` for the dependency-free `rust-lib` only. It requires Python 3.11+ and an installed Rust toolchain; it never starts a service or installs dependencies.
 
 ## Architecture
 
