@@ -159,6 +159,8 @@ dm init --template=next-shadcn --name=myapp
 | `next-shadcn` | Next.js + shadcn/ui + Tailwind + Lucide | 3000 |
 | `react-vite` | React + Vite + Tailwind + Lucide | 5173 |
 
+Проверить все 12 встроенных шаблонов без установки зависимостей и запуска сервисов: `python scripts/test-template-scaffolds.py target/debug/dm` (Windows: `target/debug/dm.exe`). Проверка создаёт временные проекты, сверяет `config validate`, значения конфигурации и план `start --dry-run`; затем отдельно выполняет `cargo check --offline` и `cargo test --offline --locked` только для `rust-lib` без зависимостей. Также собираются два Go-шаблона без внешних модулей; у `go-api` выполняется сгенерированный тест структуры health-ответа. `go-grpc` пока TCP-заготовка, не полноценный gRPC-сервер. Требуются Python 3.11+, установленный Rust и Go 1.22+; сервисы и установка зависимостей не запускаются.
+
 ### Добавление нового сервиса в существующий проект
 
 ```sh
@@ -194,6 +196,7 @@ services:
 | Пример | Что демонстрирует |
 |---|---|
 | [**fullstack**](./examples/fullstack/) | Rust API + Vite-фронт + Postgres/Redis в Docker: профили, depends_on, health-checks, before_start, aliases |
+| [**local-test**](./examples/local-test/) | Тест сервиса без сети: рабочий каталог, падающий профиль и проверка байтов Lua |
 | [**multi-repo**](./examples/multi-repo/) | Микросервисы в отдельных git-репозиториях: cross-repo commit/push/update |
 | [**polyglot**](./examples/polyglot/) | Rust + Go + Python: наследование (`extends`), окружения (`dm.<env>.yaml`), `only_on` |
 

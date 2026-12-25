@@ -144,6 +144,8 @@ Details — in [docs/en/commands.md](./docs/en/commands.md).
 
 ---
 
+Check all 12 built-in scaffolds offline: `python scripts/test-template-scaffolds.py target/debug/dm` (Windows: `target/debug/dm.exe`). It creates temporary projects, validates the generated configuration and dry-run plan, and then runs `cargo check --offline` and `cargo test --offline --locked` for the dependency-free `rust-lib` only. It also builds both standard-library Go scaffolds offline and runs the generated health-response struct test for `go-api`. The `go-grpc` template is still a TCP skeleton, not a working gRPC service. Requires Python 3.11+, an installed Rust toolchain, and Go 1.22+; it never starts a service or installs dependencies.
+
 ## Architecture
 
 A Cargo workspace of 7 crates with clear boundaries:
@@ -186,3 +188,5 @@ subsystems, 52 unit tests (`cargo test --workspace`).
 ## License
 
 [MIT](./LICENSE)
+
+[Offline local-test example](./examples/local-test/): verify a service working directory, an intentionally failing profile, and local Lua syntax/byte behavior without external dependencies.

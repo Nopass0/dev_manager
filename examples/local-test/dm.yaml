@@ -1,0 +1,8 @@
+version: 1
+project_name: local-test-example
+services:
+  probe:
+    path: ./probe
+    language: other
+    tests:
+      cmd: "python -B check.py"

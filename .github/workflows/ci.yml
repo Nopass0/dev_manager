@@ -56,6 +56,17 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      - name: Verify offline local-test example (Linux)
+        if: runner.os == 'Linux'
+        run: python3 examples/local-test/verify.py target/debug/dm
+
+      - name: Verify offline local-test example (Windows)
+        if: runner.os == 'Windows'
+        run: python examples/local-test/verify.py target/debug/dm.exe
+
+      - name: Verify all built-in offline scaffolds
+        run: python scripts/test-template-scaffolds.py "target/debug/dm${{ runner.os == 'Windows' && '.exe' || '' }}"
+
   build-release:
     name: Release build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

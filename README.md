@@ -224,6 +224,8 @@ dm init --template=next-shadcn    # create a Next.js + shadcn frontend
 | `react-vite` | React + Vite + Tailwind + Lucide | 5173 |
 | `vite-svelte` | SvelteKit + Vite + Tailwind | 5173 |
 
+Check all 12 built-in scaffolds offline: `python scripts/test-template-scaffolds.py target/debug/dm` (Windows: `target/debug/dm.exe`). It creates temporary projects, validates the generated configuration and dry-run plan, and then runs `cargo check --offline` and `cargo test --offline --locked` for the dependency-free `rust-lib` only. It also builds both standard-library Go scaffolds offline and runs the generated health-response struct test for `go-api`. The `go-grpc` template is still a TCP skeleton, not a working gRPC service. Requires Python 3.11+, an installed Rust toolchain, and Go 1.22+; it never starts a service or installs dependencies.
+
 ### Add a new service to an existing project
 
 ```sh
@@ -238,6 +240,7 @@ dm new service auth --template=rust-axum
 | Example | What it demonstrates |
 |---|---|
 | [**fullstack**](./examples/fullstack/) | Rust API + Vite frontend + Postgres/Redis in Docker |
+| [**local-test**](./examples/local-test/) | Offline test example: service directory, environment overlay, nonzero result and Lua byte checks |
 | [**multi-repo**](./examples/multi-repo/) | Microservices in separate git repositories |
 | [**polyglot**](./examples/polyglot/) | Rust + Go + Python with config inheritance & environments |
 | [**go-monorepo**](./examples/go-monorepo/) | Go monorepo with shared package |
