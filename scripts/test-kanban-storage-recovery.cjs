@@ -4,6 +4,19 @@ const { readFile, writeFile, stat } = require('node:fs/promises');
 const path = require('node:path');
 const { withBoardSessions } = require('./kanban-test-board.cjs');
 
+// Match the existing on-disk checksum for intentionally malformed JSON.
+// This is accidental-corruption detection, not authentication.
+function envelope(json) {
+  const bytes = Buffer.from(json, 'utf8');
+  const fold = (seed, data) => {
+    for (const byte of data) seed = BigInt.asUintN(64, (seed ^ BigInt(byte)) * 0x100000001b3n);
+    return seed.toString(16).padStart(16, '0');
+  };
+  const checksum = fold(0xcbf29ce484222325n, bytes) +
+    fold(0x84222325cbf29ce4n, [...bytes].reverse());
+  return Buffer.concat([Buffer.from(checksum + '\n'), bytes]);
+}
+
 async function request(url, route, status, options = {}) {
   const response = await fetch(new URL(route, url), {
     ...options, redirect: 'error', signal: AbortSignal.timeout(4000),
@@ -31,6 +44,11 @@ async function main() {
       Buffer.concat([Buffer.from(good[0] === 0x30 ? '1' : '0'), good.subarray(1)]),
       // Invalid UTF-8 at the end of a formerly valid file.
       Buffer.concat([good, Buffer.from([0xff])]),
+      // Matching checksum cannot make malformed JSON or invalid schema valid.
+      envelope('{"tasks":['),
+      envelope('{"last_issued_id":1}'),
+      envelope('{"tasks":[{"id":"t1","title":"Invalid status","status":"missing"}]}'),
+      envelope('{"tasks":[],"last_issued_id":18446744073709551616}'),
     ]) {
       await writeFile(file, broken);
       await start(async url => {
