@@ -126,3 +126,5 @@ optional layout inspection accepts a nonempty root `dm.exe` and rejects an
 unrelated text entry or empty executable entry. It checks all saved inputs
 remain unchanged and repeats the original valid package check. Installation
 remains unauthorized and no executable is extracted.
+
+The documented Lua example returns a successful, non-installing JSON report for an equal or older release (not-newer) and for a draft or prerelease (not-a-stable-release), without requiring a saved manifest. The native fixture checks all four skip cases and confirms the inputs remain unchanged.

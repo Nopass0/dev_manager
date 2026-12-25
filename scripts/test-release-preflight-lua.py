@@ -297,9 +297,36 @@ def check(dm, metadata_only=False, windows_signed=False):
                 env=example_env, capture_output=True, text=True, encoding="utf-8", timeout=8)
             assert failed.returncode != 0 and "Offline release preflight failed (exit 2)" in failed.stderr, failed
             assert example_release.read_bytes() == saved_release and not example_manifest.exists()
+            assert not any(line.startswith("RELEASE_PREFLIGHT_RESULT ") for line in failed.stdout.splitlines())
+            # An ordinary skipped release is a successful report, not a failed
+            # preflight and never authorization to install. The example must
+            # not require a local manifest for these unselected releases.
+            for skip_tag, is_draft, is_prerelease, expected in [
+                ("v1.0.0", False, False, "not-newer"),
+                ("v0.99.0", False, False, "not-newer"),
+                (tag, True, False, "not-a-stable-release"),
+                (tag, False, True, "not-a-stable-release"),
+            ]:
+                skip_bytes = json.dumps({
+                    "tag_name": skip_tag, "html_url": f"{origin}/tag/{skip_tag}",
+                    "draft": is_draft, "prerelease": is_prerelease, "assets": [],
+                }).encode("utf-8")
+                example_release.write_bytes(skip_bytes)
+                skipped = subprocess.run([str(dm), "lua", str(example)], cwd=example_root,
+                    env=example_env, capture_output=True, text=True, encoding="utf-8", timeout=8)
+                assert skipped.returncode == 0 and not skipped.stderr, skipped
+                reports = [line.removeprefix("RELEASE_PREFLIGHT_RESULT ") for line in skipped.stdout.splitlines()
+                           if line.startswith("RELEASE_PREFLIGHT_RESULT ")]
+                assert len(reports) == 1 and json.loads(reports[0]) == {
+                    "status": expected, "install_authorized": False,
+                }, skipped
+                assert example_release.read_bytes() == skip_bytes and not example_manifest.exists()
+            example_release.write_bytes(saved_release)
+            assert example_release.read_bytes() == saved_release
             assert {p.name for p in example_root.iterdir()} == {"scripts", example.name, example_release.name}
             shutil.rmtree(example_root)
             print("DM_LUA_DOCUMENTED_METADATA_EXAMPLE_PASS")
+            print("DM_LUA_DOCUMENTED_METADATA_SKIP_PASS")
             manifest_file.write_bytes(unsigned)
             run(all_assets, True, None, error="release metadata must be a regular file",
                 release_path=home)
