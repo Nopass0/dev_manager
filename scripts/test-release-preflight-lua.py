@@ -431,6 +431,58 @@ def check(dm, metadata_only=False, windows_signed=False):
             extra=(*flags, "--package", package_file, "--inspect-package-layout"))
         assert package_file.read_bytes() == package
         print("DM_LUA_SIGNED_PACKAGE_LAYOUT_PASS")
+        # Ordinary independently signed archives distinguish verified bytes
+        # from the optional Windows packaging contract. Use only harmless
+        # fixture content and a separate disposable key, never extract it.
+        with TemporaryDirectory(prefix="layout-contract-", dir=fixture) as staging:
+            directory = Path(staging)
+            local_manifest = directory / "manifest.json"
+            local_key = directory / "public.der"
+            local_signature = directory / "signature.bin"
+            local_package = directory / "package.zip"
+            for command in (
+                ("genpkey", "-algorithm", "Ed25519", "-out", "private.pem"),
+                ("pkey", "-in", "private.pem", "-pubout", "-outform", "DER", "-out", "public.der"),
+            ):
+                subprocess.run([str(openssl), *command], check=True, capture_output=True,
+                               timeout=5, cwd=directory, env=environment)
+            local_pin = hashlib.sha256(local_key.read_bytes()).hexdigest()
+            local_flags = ("--signature", local_signature, "--public-key", local_key,
+                           "--public-key-sha256", local_pin, "--package", local_package)
+            for name, content, expected_error in (
+                ("dm.exe", b"ordinary fixture data", None),
+                ("notes.txt", b"ordinary fixture data", "expected exactly one root dm.exe package entry"),
+                ("dm.exe", b"", "package executable size exceeds layout limit"),
+            ):
+                buffer = io.BytesIO()
+                with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as signed_zip:
+                    signed_zip.writestr(name, content)
+                archive_bytes = buffer.getvalue()
+                manifest_bytes = json.dumps({"schema": 1, "version": version, "packages": {
+                    target: {"name": archive, "size": len(archive_bytes),
+                             "sha256": hashlib.sha256(archive_bytes).hexdigest()},
+                }}).encode()
+                local_package.write_bytes(archive_bytes)
+                local_manifest.write_bytes(manifest_bytes)
+                subprocess.run([str(openssl), "pkeyutl", "-sign", "-rawin", "-inkey",
+                                "private.pem", "-in", "manifest.json", "-out", "signature.bin"],
+                               check=True, capture_output=True, timeout=5,
+                               cwd=directory, env=environment)
+                local_assets = [asset(planner.MANIFEST, manifest_bytes),
+                                asset(planner.SIGNATURE, local_signature.read_bytes()),
+                                asset(archive, archive_bytes)]
+                before = {p.name: p.read_bytes() for p in directory.iterdir()}
+                run(local_assets, True, "signed-manifest-package-bytes-verified",
+                    manifest_path=local_manifest, extra=local_flags)
+                run(local_assets, True,
+                    "signed-manifest-package-layout-verified" if expected_error is None else None,
+                    error=expected_error, manifest_path=local_manifest,
+                    extra=(*local_flags, "--inspect-package-layout"))
+                assert {p.name: p.read_bytes() for p in directory.iterdir()} == before
+            (directory / "private.pem").unlink()
+        run(authenticated_assets, True, "signed-manifest-package-layout-verified",
+            extra=(*flags, "--package", package_file, "--inspect-package-layout"))
+        print("DM_LUA_SIGNED_ORDINARY_LAYOUT_CONTRACT_PASS")
         # A release asset digest checks storage integrity, not authenticity.
         # Bind the altered manifest/signature to otherwise matching synthetic
         # metadata and ensure the pinned key still rejects them before any

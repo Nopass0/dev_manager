@@ -104,3 +104,10 @@ The native Lua fixture additionally checks twelve stable-version boundary decisi
 The native signed Lua fixture checks the optional layout using synthetic
 data under the expected ZIP entry, then verifies that changed package bytes
 are rejected before layout inspection. It never creates or runs a binary.
+
+The signed native Lua fixture also checks ordinary stored ZIPs signed with a
+separate disposable key. Verified bytes alone accept the synthetic archives;
+optional layout inspection accepts a nonempty root `dm.exe` and rejects an
+unrelated text entry or empty executable entry. It checks all saved inputs
+remain unchanged and repeats the original valid package check. Installation
+remains unauthorized and no executable is extracted.
