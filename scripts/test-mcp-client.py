@@ -1033,11 +1033,14 @@ async def check_literal_match_boundaries(binary: Path, root: Path, env: dict[str
     project.mkdir()
     name = "границы поиска.rs"
     source = project / name
-    original = "é🔧 .* .*\r\naaaaa\r\nCafé CAFE\u0301 КЕДР кедр\r\nend .*".encode("utf-8")
+    original = "é🔧 .* .* caf\r\naaaaa\r\nCafé CAFE\u0301 КЕДР кедр\r\nend .*".encode("utf-8")
     source.write_bytes(original)
+    sibling = project / "other.rs"
+    sibling_bytes = b"caf CAF cafe\r\n"
+    sibling.write_bytes(sibling_bytes)
     params = StdioServerParameters(
         command=str(binary),
-        args=["mcp", "serve", "--workspace", str(project), "--source", name],
+        args=["mcp", "serve", "--workspace", str(project), "--source", name, "--source", sibling.name],
         env=env,
     )
     async with stdio_client(params) as (read, write):
@@ -1075,7 +1078,13 @@ async def check_literal_match_boundaries(binary: Path, root: Path, env: dict[str
             await expect("cafe\u0301", [(3, 6)], insensitive)
             await expect("CAFÉ", [], insensitive)
             await expect("кедр", [(3, 17)], insensitive)
+            scoped = {"asciiIgnoreCase": True, "lineRange": {"start": 3, "end": 3}}
+            # The sibling and excluded lines must not influence truncation.
+            await expect("caf", [(3, 1)], {**scoped, "limit": 1}, truncated=True)
+            await expect("caf", [(3, 1), (3, 6)], {**scoped, "limit": 2})
+            await expect("caf", [], {**scoped, "lineRange": {"start": 4, "end": 4}, "limit": 1})
     assert source.read_bytes() == original
+    assert sibling.read_bytes() == sibling_bytes
     print("DM_MCP_LITERAL_MATCH_BOUNDARIES_PASS")
 
 

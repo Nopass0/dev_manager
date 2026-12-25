@@ -16,6 +16,9 @@ Non-ASCII characters, exact source IDs, and reported positions are unchanged. Co
 values: an emoji outside the BMP counts once and a combining mark separately.
 Precomposed and decomposed spellings are distinct literal queries. The official-client fixture checks that ASCII folding does not equate `é` with `É` or with `e` followed by a combining acute accent.
 Punctuation is literal (for example, `.*` searches for a dot and an asterisk). Results within one line never overlap: `aa` in `aaaaa` matches columns 1 and 3. The final line is searchable with or without a trailing newline.
+The official client combines exact source ID, inclusive line range, ASCII
+folding and result limit; matches in another selected file or outside the
+requested range do not affect truncation.
 They are not UTF-8 byte offsets, UTF-16 offsets, or visual columns. The max result count is 100; the
 default is 20. Restart to refresh the snapshot after code changes.
 The query itself is limited to 256 UTF-8 bytes, not 256 characters. For example,
