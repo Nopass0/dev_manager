@@ -64,6 +64,9 @@ jobs:
         if: runner.os == 'Windows'
         run: python examples/local-test/verify.py target/debug/dm.exe
 
+      - name: Verify all built-in offline scaffolds
+        run: python scripts/test-template-scaffolds.py "target/debug/dm${{ runner.os == 'Windows' && '.exe' || '' }}"
+
   build-release:
     name: Release build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

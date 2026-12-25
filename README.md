@@ -224,6 +224,8 @@ dm init --template=next-shadcn    # create a Next.js + shadcn frontend
 | `react-vite` | React + Vite + Tailwind + Lucide | 5173 |
 | `vite-svelte` | SvelteKit + Vite + Tailwind | 5173 |
 
+Check all 12 built-in scaffolds offline: `python scripts/test-template-scaffolds.py target/debug/dm` (Windows: `target/debug/dm.exe`). It creates temporary projects, validates the generated configuration and dry-run plan, and never builds or launches the generated applications.
+
 ### Add a new service to an existing project
 
 ```sh

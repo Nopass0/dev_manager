@@ -159,6 +159,8 @@ dm init --template=next-shadcn --name=myapp
 | `next-shadcn` | Next.js + shadcn/ui + Tailwind + Lucide | 3000 |
 | `react-vite` | React + Vite + Tailwind + Lucide | 5173 |
 
+Проверить все 12 встроенных шаблонов без установки зависимостей и запуска сервисов: `python scripts/test-template-scaffolds.py target/debug/dm` (Windows: `target/debug/dm.exe`). Проверка создаёт временные проекты, сверяет `config validate`, значения конфигурации и план `start --dry-run`; не проверяет сборку самих сгенерированных приложений.
+
 ### Добавление нового сервиса в существующий проект
 
 ```sh
