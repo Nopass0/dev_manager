@@ -321,6 +321,46 @@ def check(dm, metadata_only=False, windows_signed=False):
             output_script.unlink(missing_ok=True)
         print("DM_LUA_EXEC_UNICODE_EMPTY_STREAMS_PASS")
 
+        # A syntax-only run must not execute a valid script, even when its
+        # first statement has an observable effect inside this fixture.
+        dry_script = fixture / "syntax-only.lua"
+        marker = fixture / "syntax-only-marker.txt"
+        valid = ('local f = assert(io.open("syntax-only-marker.txt", "wb"))\n'
+                 'assert(f:write("fixture-only"))\n'
+                 'assert(f:close())\n')
+        def check_lua_cli(path, *, dry_run, succeeds):
+            args = [str(dm), "lua"]
+            if dry_run:
+                args.append("--dry-run")
+            args.append(str(path))
+            result = subprocess.run(args, cwd=fixture, env=environment,
+                                    capture_output=True, text=True, encoding="utf-8",
+                                    timeout=8)
+            assert (result.returncode == 0) == succeeds, result
+            return result
+        try:
+            dry_script.write_text(valid, encoding="utf-8")
+            before = dry_script.read_bytes()
+            check_lua_cli(dry_script, dry_run=True, succeeds=True)
+            assert not marker.exists() and dry_script.read_bytes() == before
+            check_lua_cli(dry_script, dry_run=False, succeeds=True)
+            assert marker.read_bytes() == b"fixture-only"
+            assert dry_script.read_bytes() == before
+            marker.unlink()
+            dry_script.write_text(valid + "local =\n", encoding="utf-8")
+            before = dry_script.read_bytes()
+            for dry_run in (True, False):
+                check_lua_cli(dry_script, dry_run=dry_run, succeeds=False)
+                assert not marker.exists() and dry_script.read_bytes() == before
+            dry_script.unlink()
+            for dry_run in (True, False):
+                check_lua_cli(dry_script, dry_run=dry_run, succeeds=False)
+                assert not dry_script.exists() and not marker.exists()
+        finally:
+            dry_script.unlink(missing_ok=True)
+            marker.unlink(missing_ok=True)
+        print("DM_LUA_SYNTAX_ONLY_NO_EXECUTION_PASS")
+
         if relative_mode:
             # The documented example must run through the real CLI, including
             # from an owned directory with spaces and Cyrillic. Its literal

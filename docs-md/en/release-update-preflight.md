@@ -134,5 +134,8 @@ and a Unicode environment value, and captures 128 KiB each of alternating
 stdout and stderr without merging or truncation, preserving exit code 7.
 Four additional cases check successful empty output, exact UTF-8 (Cyrillic,
 emoji, CRLF), and an empty stdout or stderr with exit code 7.
+The native CLI also checks that syntax-only Lua does not write a fixture marker,
+that normal execution does write it, and that malformed or missing scripts
+fail without executing or creating the marker in either mode.
 The eight-second watchdog belongs to the test harness; it does not add a
 timeout to `dm_os.exec`. Check current CI for the platform results.
