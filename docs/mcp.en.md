@@ -125,5 +125,7 @@ repository's canonical docs and examples. To try the bundled example, copy
 `references/starter` to an ordinary disposable project before connecting.
 After editing the canonical sources, run
 `python scripts/sync-mcp-skill.py`; the smoke test checks synchronization and
-local links from an isolated copy. Copying the skill does not install or start
+local links from an isolated copy. `python scripts/test-mcp-skill-sync.py` independently
+checks stale, missing and unexpected files without changing the source directory.
+Copying the skill does not install or start
 `dm`, grant additional permissions, or verify Codex discovery in a live session.

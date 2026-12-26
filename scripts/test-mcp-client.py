@@ -23,6 +23,8 @@ from mcp.client.stdio import stdio_client
 def skill_requests() -> list[dict]:
     """Read the published JSON examples as data, never execute Markdown instructions."""
     repository = Path(__file__).resolve().parents[1]
+    subprocess.run([sys.executable, "-B", str(repository / "scripts/test-mcp-skill-sync.py")],
+                    check=True, timeout=60)
     subprocess.run([sys.executable, "-B", str(repository / "scripts/sync-mcp-skill.py"),
                     "--check"], check=True, timeout=15)
     with TemporaryDirectory(prefix="dm-mcp standalone skill ") as temp:
