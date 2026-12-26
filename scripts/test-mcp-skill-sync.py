@@ -30,7 +30,10 @@ def main() -> None:
                                  capture_output=True, text=True, timeout=15)
             assert res.returncode == expected, (args, res.returncode, res.stderr)
             if named:
-                assert named in res.stderr.replace("\\", "/"), res.stderr
+                # Traceback repr() on Windows doubles backslashes; regular
+                # diagnostics may contain a single path separator.
+                normalized = res.stderr.replace("\\", "/").replace("//", "/")
+                assert named in normalized, res.stderr
             if "--check" in args:
                 assert snapshot(root) == before, "--check changed fixture files"
 
