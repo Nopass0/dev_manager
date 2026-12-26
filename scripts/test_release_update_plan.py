@@ -76,6 +76,22 @@ class Preflight(unittest.TestCase):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 self.plan(dict(self.release, tag_name=tag, html_url=f"{ROOT}/tag/{tag}"))
 
+    def test_version_order_across_component_boundaries(self):
+        maximum = str(2**64 - 1)
+        ordered = [
+            "0.0.0", "0.0.9", "0.0.10", "0.0." + maximum,
+            "0.1.0", "0." + maximum + ".0", "1.0.0", "9.0.0", "10.0.0",
+            maximum + ".0.0", maximum + "." + maximum + "." + maximum,
+        ]
+        parsed = [planner.version(item) for item in ordered]
+        self.assertEqual(parsed[0], (0, 0, 0))
+        self.assertEqual(parsed[-1], (2**64 - 1,) * 3)
+        for first_index, first in enumerate(parsed):
+            for second_index, second in enumerate(parsed):
+                with self.subTest(first=ordered[first_index], second=ordered[second_index]):
+                    self.assertEqual(first < second, first_index < second_index)
+                    self.assertEqual(first == second, first_index == second_index)
+
     def test_missing_release_assets_do_not_fall_back(self):
         for name, status in [(planner.MANIFEST, "missing-manifest"),
                              (planner.SIGNATURE, "missing-signature-asset"),
