@@ -59,9 +59,34 @@ pub struct Cli {
     pub command: Command,
 }
 
+/// Local MCP command group.
+#[derive(Debug, Subcommand)]
+pub enum McpAction {
+    /// Serve a read-only project snapshot over stdin and stdout.
+    Serve {
+        /// Absolute directory explicitly chosen by the owner.
+        #[arg(long)]
+        workspace: std::path::PathBuf,
+        /// Source file relative to the workspace; may be repeated.
+        #[arg(long = "source")]
+        sources: Vec<std::path::PathBuf>,
+        /// Allow code.read to disclose excerpts from the explicitly selected files.
+        #[arg(long)]
+        allow_source_read: bool,
+        /// Expose an approved line or range: ID:SOURCE:LINE or ID:SOURCE:START-END (up to 32 lines); repeatable.
+        #[arg(long = "marker", value_name = "ID:SOURCE:LINE_OR_RANGE")]
+        markers: Vec<String>,
+    },
+}
+
 /// Все поддерживаемые подкоманды `dm`.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Local read-only Model Context Protocol (MCP).
+    Mcp {
+        #[command(subcommand)]
+        action: McpAction,
+    },
     /// Создать dm.yaml и/или проект из шаблона.
     Init(commands::InitArgs),
     /// Запустить все сервисы (с watcher/hot-reload).
@@ -196,6 +221,25 @@ pub enum Command {
 ///
 /// Возвращает `DmResult`, который `main` превратит в код выхода.
 pub async fn run(cli: Cli) -> DmResult<()> {
+    if let Command::Mcp {
+        action:
+            McpAction::Serve {
+                workspace,
+                sources,
+                allow_source_read,
+                markers,
+            },
+    } = &cli.command
+    {
+        let project = dm_mcp::ProjectSnapshot::open(workspace, sources)?.with_markers(markers)?;
+        dm_mcp::serve_with_source_read(
+            &project,
+            std::io::stdin().lock(),
+            std::io::stdout().lock(),
+            *allow_source_read,
+        )?;
+        return Ok(());
+    }
     // Инициализируем язык интерфейса (--lang / DM_LANG / системный).
     i18n::init(cli.lang.as_deref());
 
@@ -208,6 +252,7 @@ pub async fn run(cli: Cli) -> DmResult<()> {
         }
     }
     match cli.command {
+        Command::Mcp { .. } => unreachable!("MCP uses no project configuration"),
         Command::Init(args) => commands::init::run(args).await,
         Command::Start(args) => commands::start::run(args).await,
         Command::Stop => commands::stop::run().await,
