@@ -19,6 +19,41 @@ application execution or network listener is enabled.
   `src/fixture.rs:1:11` and `src/fixture.rs:4:5`.
 - `project.markers`, `{"id":"label"}`: range / диапазон `src/fixture.rs:3–5`.
 
+## First request in Codex / Первый запрос в Codex
+
+After the owner has made the copied `dev-manager` skill available and configured
+the starter's local stdio server, start a new Codex session in the trusted project.
+Use the actual absolute executable and workspace paths (including spaces);
+if the MCP client exposes a server working directory, set it to the starter
+directory itself. Explicitly select the skill rather than relying on discovery:
+
+```text
+Use $dev-manager to check the connected starter project's scope, find the
+marker with ID label, and report only its relative source path and line range.
+Do not read source text, edit files, or execute project commands.
+```
+
+Expected result: `src/fixture.rs:3–5`. If the skill or server is unavailable,
+report that separately; do not fall back to a wider source list, a shell
+search, or an automatic installation. Copying a skill and configuring the
+server are separate steps; the Python MCP test does not verify a live Codex
+session. See [explicit skill activation in Codex](https://developers.openai.com/blog/eval-skills).
+
+После подключения skill владельцем и настройки локального stdio-сервера
+откройте новую сессию Codex в доверенном проекте. Укажите реальные абсолютные
+пути к бинарнику и workspace (пробелы допустимы); если клиент позволяет
+задать рабочий каталог сервера, выберите каталог примера. Введите:
+
+```text
+Используй $dev-manager: проверь область доступа подключённого примера,
+найди метку label и сообщи только относительный путь и диапазон строк.
+Не читай текст исходника, не изменяй файлы и не запускай команды проекта.
+```
+
+Ожидается `src/fixture.rs:3–5`. Если skill или сервер недоступен, сообщите
+об этом отдельно, не расширяя область доступа и не устанавливая ничего
+автоматически. Тест Python MCP не подтверждает работу живой сессии Codex.
+
 ## Optional excerpt / Необязательное чтение фрагмента
 
 Keep the default connection for metadata-only use. To read just the trusted
