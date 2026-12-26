@@ -53,6 +53,13 @@ curl -fsSL https://raw.githubusercontent.com/Nopass0/dev_manager/main/scripts/in
 Both scripts download the binary for your OS/arch, extract it, and **add it to
 PATH** automatically. Restart your terminal afterwards.
 
+**Linux CI archive:** `dm-x86_64-unknown-linux-gnu.tar.gz` contains a
+dynamically linked x86-64 GNU/Linux binary, not a musl or static build.
+It needs a compatible glibc runtime and `libxdo.so.3`. On minimal systems,
+check the extracted `dm` with `ldd ./dm` and provide missing libraries using
+your distribution's package manager before running it. This describes the CI
+artifact, not a guarantee about historical release archives or musl systems.
+
 > Install for all users (needs admin/sudo):
 > ```sh
 > # Windows (run PowerShell as admin):
