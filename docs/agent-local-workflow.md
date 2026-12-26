@@ -58,7 +58,7 @@ dm mcp serve --workspace /home/me/my-project --source src/fixture.rs
 без разрешения.
 
 Примеры воспроизводит существующий тест: соберите `dm` командой
-`cargo build --locked -p dm-cli` и в изолированном Python с `mcp==1.26.0`
+`cargo build --locked -p dm-cli` и в изолированном Python с `mcp==1.26.0` или `mcp==1.29.0`
 запустите `python scripts/test-mcp-client.py target/debug/dm`
 (на Windows добавьте `.exe`). Он использует одноразовую папку, проверяет
 неизменность исходника и отказ чтения посторонних файлов.

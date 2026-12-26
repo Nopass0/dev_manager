@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Read-only smoke through the official Python MCP SDK and the actual dm binary.
 
-Run with mcp==1.26.0 in a test environment. Uses only a disposable project.
+Run with mcp==1.26.0 or mcp==1.29.0 in a test environment. Uses only a disposable project.
 """
 import asyncio
 from contextlib import AsyncExitStack
 import json
+from importlib.metadata import version
 import os
 from pathlib import Path
 import re
@@ -1410,6 +1411,7 @@ async def check_project_name_scalar_boundary(binary: Path, root: Path,
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("usage: test-mcp-client.py path/to/dm")
+    print("DM_MCP_CLIENT_SDK_VERSION=" + version("mcp"), flush=True)
     dm = Path(sys.argv[1]).resolve()
     asyncio.run(asyncio.wait_for(check_documented_cli(dm), 30))
     asyncio.run(asyncio.wait_for(check(dm), 30))

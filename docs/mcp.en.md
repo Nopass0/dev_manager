@@ -51,7 +51,7 @@ opens, it confirms startup only; use the client smoke test to check stdio.
 
 Run `cargo test --locked -p dm-mcp` and optionally run the official Python
 MCP client smoke: `python scripts/test-mcp-client.py target/debug/dm` with
-`mcp==1.26.0`. Supply the built `dm.exe` on Windows. Two simultaneous
+`mcp==1.26.0` or `mcp==1.29.0`. CI runs both pins separately and the test reports its actual SDK version. Supply the built `dm.exe` on Windows. Two simultaneous
 stdio sessions verify that an identical relative path and marker ID stay
 separate across projects, including a filename with spaces and Cyrillic.
 The changed file becomes visible only after restarting its session. In one
