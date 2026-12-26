@@ -132,5 +132,7 @@ The documented Lua example returns a successful, non-installing JSON report for 
 The native Lua smoke checks that the child inherits the working directory
 and a Unicode environment value, and captures 128 KiB each of alternating
 stdout and stderr without merging or truncation, preserving exit code 7.
+Four additional cases check successful empty output, exact UTF-8 (Cyrillic,
+emoji, CRLF), and an empty stdout or stderr with exit code 7.
 The eight-second watchdog belongs to the test harness; it does not add a
 timeout to `dm_os.exec`. Check current CI for the platform results.

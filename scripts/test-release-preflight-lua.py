@@ -216,15 +216,18 @@ def check(dm, metadata_only=False, windows_signed=False):
         print("DM_LUA_PREFLIGHT_EXACT_METADATA_LIMITS_PASS")
         # Direct native Lua shell contract: a quoted executable, Unicode
         # path + argument with spaces, exact separated streams and exit code.
-        def check_shell_command(command, stdout, stderr, *, repeat=1):
+        def check_shell_command(command, stdout, stderr, *, repeat=1, exit_code=7):
+            def lua_bytes(value):
+                # Decimal byte escapes are valid Lua and preserve UTF-8 exactly.
+                return '"' + "".join(f"\\{byte:03d}" for byte in value.encode("utf-8")) + '"'
             equals = "="
             while f"]{equals}]" in command:
                 equals += "="
             lua_file.write_text(
                 f'local out = dm_os.exec([{equals}[{command}]{equals}])\n'
-                'assert(out.code == 7, out.code)\n'
-                f'assert(out.stdout == string.rep({json.dumps(stdout)}, {repeat}), #out.stdout)\n'
-                f'assert(out.stderr == string.rep({json.dumps(stderr)}, {repeat}), #out.stderr)\n'
+                f'assert(out.code == {exit_code}, out.code)\n'
+                f'assert(out.stdout == string.rep({lua_bytes(stdout)}, {repeat}), #out.stdout)\n'
+                f'assert(out.stderr == string.rep({lua_bytes(stderr)}, {repeat}), #out.stderr)\n'
                 'print("DM_LUA_EXEC_QUOTING_RESULT")\n', encoding="utf-8")
             result = subprocess.run([str(dm), "lua", str(lua_file)], cwd=fixture,
                                     env=environment, capture_output=True, text=True,
@@ -290,6 +293,33 @@ def check(dm, metadata_only=False, windows_signed=False):
         finally:
             stream_script.unlink()
         print("DM_LUA_EXEC_LARGE_SEPARATE_STREAMS_PASS")
+
+        # Successful empty output and exact Unicode on each separate stream.
+        output_script = fixture / "проверка вывода.py"
+        cases = [
+            ("", "", 0),
+            ("Привет 🧊\r\n", "Ошибка é\n", 0),
+            ("", "только stderr\n", 7),
+            ("только stdout\r\n", "", 7),
+        ]
+        try:
+            for stdout, stderr, exit_code in cases:
+                output_script.write_text(
+                    'import sys\n'
+                    f'sys.stdout.buffer.write({stdout.encode("utf-8")!r})\n'
+                    f'sys.stderr.buffer.write({stderr.encode("utf-8")!r})\n'
+                    f'raise SystemExit({exit_code})\n', encoding="utf-8")
+                before = output_script.read_bytes()
+                args = ["-B", argument(output_script)]
+                if os.name == "nt":
+                    command = '"' + sys.executable + '" ' + subprocess.list2cmdline(args)
+                else:
+                    command = shlex.join([sys.executable, *args])
+                check_shell_command(command, stdout, stderr, exit_code=exit_code)
+                assert output_script.read_bytes() == before
+        finally:
+            output_script.unlink(missing_ok=True)
+        print("DM_LUA_EXEC_UNICODE_EMPTY_STREAMS_PASS")
 
         if relative_mode:
             # The documented example must run through the real CLI, including
