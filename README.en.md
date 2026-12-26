@@ -64,6 +64,8 @@ tree-sitter grammars. System `git` — for git commands.
 
 ---
 
+Automatic binary updates are off. See the [maintainer release preflight](docs-md/en/release-update-preflight.md).
+
 ## Quick start
 
 ```sh
