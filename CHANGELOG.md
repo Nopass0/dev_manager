@@ -15,6 +15,9 @@
 - Kanban: после удаления идентификаторы карточек больше не выдаются повторно. / Do not reuse Kanban card IDs after deletion.
 
 - Kanban: системная, светлая и тёмная темы; выбор хранится в браузере, а не в файле доски. / Kanban supports system, light, and dark themes without changing board data.
+
+- Lua: `proc_io.read_all()` возвращает stdout побайтно, включая NUL и невалидный UTF-8. / Preserves raw stdout bytes; read errors are reported instead of being treated as EOF.
+
 - В логах дочерних процессов отдельно декодируются строки stdout и stderr: некорректные байты UTF-8 помечаются `�`, следующие строки продолжают поступать. / Child logs replace malformed UTF-8 with `�` and continue reading both streams.
 
 - Предпросмотр `dm lua -e` и `--dry-run` сохраняет целые символы UTF-8 на границе строки.
