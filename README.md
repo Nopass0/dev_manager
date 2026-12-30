@@ -342,6 +342,10 @@ python-microservices, os-qemu.
 
 ---
 
+### Local development MCP
+
+[Documentation](docs/mcp.en.md): search explicitly selected sources by file or line range, opt in to excerpts separately, or narrow startup markers by file, line range and prefix. No write, execution or network server. Clients can discover the `project.info` output schema in `tools/list`. By default it returns no source IDs; supply a zero-based `sourceOffset` to list up to four from that same snapshot. Each stdio process keeps its own startup snapshot. Restart a server to see source edits; any still-open server keeps its previous snapshot and options.
+
 ## Architecture
 
 ```

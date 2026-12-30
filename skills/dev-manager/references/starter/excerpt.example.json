@@ -1,0 +1,8 @@
+{
+  "tool": "code.read",
+  "arguments": {
+    "path": "src/fixture.rs",
+    "start": 3,
+    "count": 3
+  }
+}

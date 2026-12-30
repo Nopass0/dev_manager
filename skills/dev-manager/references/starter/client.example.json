@@ -1,0 +1,9 @@
+{
+  "command": "dm",
+  "args": [
+    "mcp", "serve",
+    "--workspace", "/absolute/path/to/examples/mcp-read-only",
+    "--source", "src/fixture.rs",
+    "--marker", "label:src/fixture.rs:3-5"
+  ]
+}

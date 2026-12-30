@@ -1,0 +1,11 @@
+[package]
+name = "dm-mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Read-only local MCP adapter for Dev Manager"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

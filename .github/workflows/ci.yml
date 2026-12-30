@@ -65,6 +65,16 @@ jobs:
             python3 scripts/smoke-lua-binary-stdout.py target/debug/dm
           fi
 
+      - name: Verify local MCP with the official client 1.26.0
+        run: |
+          python -m pip install "mcp==1.26.0"
+          python scripts/test-mcp-client.py "target/debug/dm${{ runner.os == 'Windows' && '.exe' || '' }}"
+
+      - name: Verify local MCP with the official client 1.29.0
+        run: |
+          python -m pip install "mcp==1.29.0"
+          python scripts/test-mcp-client.py "target/debug/dm${{ runner.os == 'Windows' && '.exe' || '' }}"
+
   build-release:
     name: Release build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
