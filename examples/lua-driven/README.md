@@ -91,6 +91,13 @@ log.info("message")
 dm_log.warn("warning")
 ```
 
+`dm_os.exec` is synchronous and buffers stdout and stderr separately until
+the command exits. It inherits dm's working directory and environment,
+uses the platform shell, and decodes output as UTF-8 with replacement for
+invalid bytes. Check `result.code` explicitly. There is no built-in timeout;
+use short, trusted commands that terminate on their own. An external test
+timeout does not guarantee cleanup of all descendant processes.
+
 ## Writing Your Own Tests
 
 Create a Lua file and use the `test()` helper pattern:
