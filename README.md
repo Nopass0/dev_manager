@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/hero-banner.svg" alt="Dev Manager — unified microservices development manager" width="880"/>
+  <img src="./assets/hero-banner.svg" alt="Dev Manager — unified microservices development manager" width="1120"/>
 </p>
 
 <p align="center">
@@ -13,7 +13,6 @@
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green"/>
   <img alt="Commands" src="https://img.shields.io/badge/commands-55+-orange"/>
   <img alt="Templates" src="https://img.shields.io/badge/templates-12+-purple"/>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-93%20passing-brightgreen"/>
 </p>
 
 <p align="center">
@@ -33,7 +32,7 @@
 with hot-reload, multiplexes their logs into one console, and watches for code
 changes. Git commands, tests, linters, and deployment — also through `dm`.
 
-<p align="center"><em>What <code>dm start</code> looks like:</em></p>
+<p align="center"><em>Illustrated example of <code>dm start</code> (not a screenshot):</em></p>
 <p align="center">
   <img src="./assets/demo-start.svg" alt="dm start demo: colored logs, hot-reload, graceful shutdown" width="680"/>
 </p>
@@ -73,6 +72,21 @@ C compiler (MSVC Build Tools on Windows, gcc/clang on Linux — needed for
 tree-sitter grammars). System `git` for git commands.
 
 ---
+
+## Visual guide
+
+Use these diagrams as a command map, not screenshots. Run commands from the project directory. The examples use a service named `api` and an existing Lua file.
+
+| Task | What the commands do |
+|---|---|
+| Prepare and start | `dm setup` prepares the project. `dm start` launches configured services; `dm status` shows their state. |
+| Read output | `dm logs api` shows output for the service named `api`. `dm restart api` restarts only that service. |
+| Run Lua | Replace `scripts/smoke.lua` with an actual script path. Inspect its output and exit status before using it in a larger workflow. |
+| Update project repositories | `dm update` runs a fast-forward-only pull in configured repositories. It does **not** update the `dm` executable. |
+
+<p align="center"><img src="./assets/guide-first-run.svg" width="1024" alt="First run: setup, start, status"/></p>
+<p align="center"><img src="./assets/guide-logs.svg" width="1024" alt="Service output: status, logs, restart"/></p>
+<p align="center"><img src="./assets/guide-lua.svg" width="1024" alt="Lua: script path, launch, inspect result"/></p>
 
 ## 🚀 Quick Start
 
